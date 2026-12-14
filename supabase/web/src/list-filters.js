@@ -1,7 +1,12 @@
+import {view} from './view.js';
 import {esc, field, select, formValues} from './ui.js';
 
 export function listFilters(query = {}, filters = [], placeholder = 'Name or email') {
-  return `<form class="filters list-filters" role="search">${field('q', 'Search', query.q ?? '', 'search', `maxlength="200" placeholder="${esc(placeholder)}"`)}${filters.map(([key, label, options]) => select(key, label, options, query[key] ?? '')).join('')}<button type="submit">Apply</button><button type="button" class="outline clear-filters" ${Object.entries(query).some(([key,v]) => key !== 'page' && v) ? '' : 'hidden'}>Clear</button></form><p class="muted result-count" role="status" aria-live="polite"></p>`;
+  return view('list-filters', {
+    search: field('q', 'Search', query.q ?? '', 'search', `maxlength="200" placeholder="${esc(placeholder)}"`),
+    filters: filters.map(([key, label, options]) => select(key, label, options, query[key] ?? '')).join(''),
+    clear: Object.entries(query).some(([key,v]) => key !== 'page' && v) ? '' : 'hidden'
+  });
 }
 export function bindListFilters(node, query, apply, total) {
   const form = node.querySelector('.list-filters');

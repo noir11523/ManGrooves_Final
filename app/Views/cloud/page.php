@@ -12,3 +12,4 @@ $payload = json_encode(['page' => $cloudPage, 'query' => (object) $cloudQuery, '
     <div id="toast" role="status" aria-live="polite" hidden></div>
     <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-body"><form method="dialog"><h2 id="confirm-title"></h2><p id="confirm-body"></p><div class="actions"><button value="cancel" class="outline">Back</button><button value="confirm">Confirm</button></div></form></dialog>
 </div>
+<?php require __DIR__ . '/modules.php'; ?>

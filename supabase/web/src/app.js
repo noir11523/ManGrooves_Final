@@ -1,3 +1,4 @@
+import {view} from './view.js';
 import {loadTheme,themeSettings} from './themes.js';
 import {conditionScore} from './condition-summary.js';
 import {canConfirmSuggestions} from '../../functions/api/core/condition-score.js';
@@ -14,10 +15,10 @@ import './layout.css';
 import './refinements.css';
 import {bindMenu,renderNavigation} from './navigation.js';
 import {expertApplicationsPage,certificateSettingsPage} from './account-admin.js';
-import {registrationPage,recoveryPage,signInPage,passwordField,bindPasswordToggles} from './auth-pages.js';
+import {registrationPage,recoveryPage,signInPage,bindPasswordToggles} from './auth-pages.js';
 import {monitoringAnalytics} from './analytics-page.js';
 import { initialize, api, login, logout, changePassword, friendly } from './client.js';
-import { $, $$, esc, pill, speciesNames, displayLabel, reportStatus, field, select, formValues, errorBox, showError, toast, confirm, pager, reportRows, reportTable, map, privatePhoto, download, asset } from './ui.js';
+import { $, $$, esc, pill, speciesNames, displayLabel, reportStatus, select, formValues, showError, toast, confirm, pager, reportRows, reportTable, map, privatePhoto, download, asset } from './ui.js';
 import { reportWizard, reportDraft } from './report-form.js';
 import {reportMapPage} from './report-map.js';
 import { checklistPage, adminPage } from './admin.js';
@@ -75,16 +76,19 @@ async function reportsPage(node, query, verification = false) {
   if(viewer.role!=='guardian'&&query.view==='reviews')return historyPage(node,query);
   const guardian=viewer.role==='guardian',data=await api('reports.php',{query});
   const filter=query.needs_attention==='1'?'attention':query.status||'';
-  set(node,`${title(guardian?'My reports':'All reports',guardian?'Your submitted observations and review status.':'Browse observations, review pending reports, and view earlier decisions.')}
-    ${query.analytics_scope==='1'?'<p class="notice">These reports support the selected analytics, including earlier visits at matching sites. Apply filters below to start a new report search.</p>':''}
-    ${!guardian?historyTabs(false):''}<form id="filters" class="filters list-filters report-filters" role="search">
-    ${field('q','Search',query.q??'','search','maxlength="200" placeholder="Report number, site or species"')}
-    ${select('status_filter','Review status',[['','All reports'],['pending','Pending'],['verified','Verified'],['attention','Needs attention'],['rejected','Rejected']],filter)}
-    ${select('health','Mangrove condition',[['','All conditions'],...['Healthy','Stressed','At Risk','Unknown'].map(v=>[v,v])],query.health)}
-    ${field('date_from','From',query.date_from??'','date')}${field('date_to','To',query.date_to??'','date')}
-    <div class="actions"><button type="submit">Apply filters</button><a class="button outline" href="#reports">Reset</a></div>${errorBox}</form>
-    <p class="result-count" role="status">${data.total??data.items.length} reports</p>
-    ${data.items.length?reportTable(data.items,{guardian}):'<p class="empty">No reports match these filters.</p>'}${pager(data,'reports',Object.fromEntries(Object.entries(query).filter(([key])=>key!=='page')))}`);
+  set(node,view('reports', {
+    title: title(guardian?'My reports':'All reports',guardian?'Your submitted observations and review status.':'Browse observations, review pending reports, and view earlier decisions.'),
+    scope: query.analytics_scope==='1'?'<p class="notice">These reports support the selected analytics, including earlier visits at matching sites. Apply filters below to start a new report search.</p>':'',
+    tabs: !guardian?historyTabs(false):'',
+    search: esc(query.q??''),
+    status: select('status_filter','Review status',[['','All reports'],['pending','Pending'],['verified','Verified'],['attention','Needs attention'],['rejected','Rejected']],filter),
+    condition: select('health','Mangrove condition',[['','All conditions'],...['Healthy','Stressed','At Risk','Unknown'].map(v=>[v,v])],query.health),
+    from: esc(query.date_from??''),
+    to: esc(query.date_to??''),
+    total: data.total??data.items.length,
+    reports: data.items.length?reportTable(data.items,{guardian}):'<p class="empty">No reports match these filters.</p>',
+    pager: pager(data,'reports',Object.fromEntries(Object.entries(query).filter(([key])=>key!=='page')))
+  }));
   back();$('#filters').onsubmit=event=>{event.preventDefault();const values=formValues(event.target),selected=values.status_filter;delete values.status_filter;
     if(values.date_from&&values.date_to&&values.date_from>values.date_to){showError(event.target.querySelector('.error'),'From must be on or before To.');return;}
     if(selected==='attention')values.needs_attention='1';else if(selected)values.status=selected;
@@ -96,28 +100,70 @@ async function reportPage(node, id, reviewMode = false) {
   const data = await api('report.php', {query: {id}}), r = data.report, staff = viewer.role !== 'guardian', canReview = staff && r.user_id !== viewer.id;
   const rows = {...(staff?{'Submitted by':r.guardian_name}:{}),'Location': r.cluster_name ?? r.sitio_name, 'Barangay': r.barangay_name, 'Coordinates': `${r.latitude}, ${r.longitude}`, 'Living mangroves': r.observed_alive_count ?? 'Unable to count',
     'Submitted': r.submitted_at};
-  set(node, `${title(r.report_code)}<div class="actions">${pill(reportStatus(r))}${pill(r.final_health ?? r.suggested_health)}${r.status === 'verified' && r.expert_id == null ? '<small>Legacy verification</small>' : ''}</div><div class="row" style="margin-top:20px"><section class="card"><img id="report-photo" class="preview-photo" alt="Field photo"><figcaption>Site overview</figcaption>${r.closeup_photo_url?'<img id="report-closeup" class="preview-photo" alt="Close-up"><figcaption>Close-up</figcaption>':''}<p>${esc(r.guardian_remarks ?? '')}</p></section><section class="card"><dl class="summary">${Object.entries(rows).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v ?? '—')}</dd>`).join('')}<dt>Species name</dt><dd>${speciesNames(r)}</dd></dl>${r.cluster_id ? `<p><a href="#cluster/${r.cluster_id}">Mangrove timeline</a></p>` : ''}</section></div>
-    <section class="card report-checklist" style="margin-top:20px"><h2>Observations</h2>${conditionScore(r)}<div class="answer-grid">${(r.ordered_observations??r.observations).map(c => `<article class="checklist-answer"><h3>${esc(c.name)}</h3><ul>${c.options.map(o => `<li><span>${esc(o.label)}</span>${c.score_group === 'health' ? `<small class="answer-score">${o.points == null ? 'Not scored' : `${o.points} / 2`}</small>` : ''}</li>`).join('')}</ul></article>`).join('')}</div></section>
-    ${r.expert_feedback && !(canReview && ['pending','verified'].includes(r.status)) ? `<section class="card"><h2>Feedback</h2><p>${esc(r.expert_feedback)}</p></section>` : ''}
-    ${canReview && ['pending','verified'].includes(r.status) ? '<section class="card" style="margin-top:20px" id="review-area"><p>Loading review choices…</p></section>' : ''}
-    ${staff ? `<section class="card" style="margin-top:20px"><h2>Review activity</h2>${r.verification_history.length ? r.verification_history.map(v => `<p><strong>${esc(displayLabel(v.action))} · ${esc(v.verifier_name)}</strong><br>${esc(v.previous_health ?? 'Unknown')} → ${esc(v.new_health ?? 'Unconfirmed')}<br><small>${esc(v.created_at)}</small>${v.comment ? `<br>${esc(v.comment)}` : ''}</p>`).join('') : '<p>No reviews yet.</p>'}</section>` : ''}`);
+  set(node, view('report', {
+    heading: title(r.report_code),
+    status: pill(reportStatus(r)),
+    condition: pill(r.final_health ?? r.suggested_health),
+    legacy: r.status === 'verified' && r.expert_id == null ? '<small>Legacy verification</small>' : '',
+    closeup: r.closeup_photo_url?'<img id="report-closeup" class="preview-photo" alt="Close-up"><figcaption>Close-up</figcaption>':'',
+    remarks: esc(r.guardian_remarks ?? ''),
+    summary: Object.entries(rows).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v ?? '—')}</dd>`).join(''),
+    species: speciesNames(r),
+    timeline: r.cluster_id ? `<p><a href="#cluster/${r.cluster_id}">Mangrove timeline</a></p>` : '',
+    score: conditionScore(r),
+    observations: (r.ordered_observations??r.observations).map(c => view('observation', {
+      name: esc(c.name),
+      answers: c.options.map(o => view('answer', {
+        label: esc(o.label),
+        score: c.score_group === 'health' ? `<small class="answer-score">${o.points == null ? 'Not scored' : `${o.points} / 2`}</small>` : ''
+      })).join('')
+    })).join(''),
+    feedback: r.expert_feedback && !(canReview && ['pending','verified'].includes(r.status)) ? `<section class="card"><h2>Feedback</h2><p>${esc(r.expert_feedback)}</p></section>` : '',
+    controls: canReview && ['pending','verified'].includes(r.status) ? '<section class="card" style="margin-top:20px" id="review-area"><p>Loading review choices…</p></section>' : '',
+    history: staff ? view('activity', {
+      reviews: r.verification_history.length ? r.verification_history.map(v => view('decision', {
+        action: esc(displayLabel(v.action)),
+        reviewer: esc(v.verifier_name),
+        before: esc(v.previous_health ?? 'Unknown'),
+        after: esc(v.new_health ?? 'Unconfirmed'),
+        date: esc(v.created_at),
+        note: v.comment ? `<br>${esc(v.comment)}` : ''
+      })).join('') : '<p>No reviews yet.</p>'
+    }) : ''
+  }));
   back(); $('#report-photo').closest('.row').classList.add('report-overview'); if (r.photo_url) privatePhoto($('#report-photo'), r.photo_url);if(r.closeup_photo_url)privatePhoto($('#report-closeup'),r.closeup_photo_url);
   for (const [index,path] of (r.extra_photo_urls??[]).entries()) {
     const img=document.createElement('img');img.className='preview-photo';img.alt=`Additional photo ${index+1}`;$('#report-photo').parentElement.append(img);privatePhoto(img,path);
   }
-  if(r.needs_follow_up || r.follow_up_state) node.insertAdjacentHTML('beforeend',`<section class="card follow-up-card"><h2>${esc(r.follow_up_state||'Follow-up needed')}</h2><p>${esc(r.expert_feedback?'See Feedback for instructions for your next visit.':'Please add a new observation from your next visit.')}</p>${r.can_follow_up?`<a class="button" href="#submit?parent=${r.id}&cluster=${r.cluster_id}">Submit follow-up</a>`:''}</section>`);
-  if((r.observation_history??[]).length>1) node.insertAdjacentHTML('beforeend',`<section class="card"><h2>Observation history</h2><div class="list">${r.observation_history.map(v=>`<a class="report-row" href="#report/${v.id}"><div><strong>${esc(v.report_code)} · ${esc(v.visit_label)}</strong><small>${esc(v.submitted_at)} · ${esc(v.health)}</small>${v.follow_up_state?`<small>${esc(v.follow_up_state)}</small>`:''}</div>${pill(v.status)}</a>`).join('')}</div></section>`);
+  if(r.needs_follow_up || r.follow_up_state) node.insertAdjacentHTML('beforeend',view('followup', {
+    state: esc(r.follow_up_state||'Follow-up needed'),
+    instruction: esc(r.expert_feedback?'See Feedback for instructions for your next visit.':'Please add a new observation from your next visit.'),
+    link: r.can_follow_up?`<a class="button" href="#submit?parent=${r.id}&cluster=${r.cluster_id}">Submit follow-up</a>`:''
+  }));
+  if((r.observation_history??[]).length>1) node.insertAdjacentHTML('beforeend',view('observation-history', {
+    visits: r.observation_history.map(v=>`<a class="report-row" href="#report/${v.id}"><div><strong>${esc(v.report_code)} · ${esc(v.visit_label)}</strong><small>${esc(v.submitted_at)} · ${esc(v.health)}</small>${v.follow_up_state?`<small>${esc(v.follow_up_state)}</small>`:''}</div>${pill(v.status)}</a>`).join('')
+  }));
   if (!canReview || !['pending','verified'].includes(r.status)) return;
-  const followUpFields=`<label class="check"><input type="checkbox" name="needs_follow_up" value="1" ${r.needs_follow_up?'checked':''}><span>Request follow-up</span></label>`;
-  const feedbackField=`<label class="field"><span>Feedback</span><textarea name="expert_feedback" maxlength="5000" placeholder="Add your findings and any instructions for the next visit.">${esc(r.expert_feedback??'')}</textarea>${r.status==='pending'?'<small>Required when rejecting a report.</small>':''}</label>`;
+  const followUpFields=view('request', { checked: r.needs_follow_up?'checked':'' });
+  const feedbackField=view('feedback', {
+    note: esc(r.expert_feedback??''),
+    required: r.status==='pending'?'<small>Required when rejecting a report.</small>':''
+  });
   if(r.status==='verified') {
-    $('#review-area').innerHTML=`<h2>Feedback and follow-up</h2><form id="review">${errorBox}${followUpFields}${feedbackField}<button>Save changes</button></form>`;
+    $('#review-area').innerHTML=view('update-review', { followup: followUpFields, feedback: feedbackField });
     bind($('#review'),async values=>{await api('review.php',{body:{...values,needs_follow_up:values.needs_follow_up??'0',report_id:Number(id),action:'followup'}});toast('Feedback and follow-up saved.');await reportPage(node,id,true);});return;
   }
   const catalog = await api('species.php');
   if (!node.isConnected) return;
   const canConfirm = r.can_confirm_suggestions !== false && canConfirmSuggestions(r,catalog.species);
-  $('#review-area').innerHTML = `<h2>Review this report</h2><p>Check the photo and answers, then choose your decision.</p><form id="review">${errorBox}${select('action', 'Decision', [...(!canConfirm?[]:[['confirm', 'Confirm system suggestions']]), ['correct', 'Correction'], ['reject', 'Reject with feedback']], canConfirm?'confirm':'correct')}<div id="corrections" class="row">${select('final_health', 'Corrected condition', ['Healthy', 'Stressed', 'At Risk', 'Unknown'].map(v => [v, v]), r.suggested_health)}${select('final_species_id', 'Corrected species', [['', 'Unassigned'], ...catalog.species.map(s => [s.id, [s.local_name,s.common_name,s.scientific_name].filter(Boolean).join(' · ')])], r.suggested_species_id)}${select('rarity_level', 'Rarity', ['Unassigned', 'Common', 'Vulnerable', 'Rare'].map(v => [v, v]), r.rarity_level)}</div>${followUpFields}${feedbackField}<button type="submit">Save review</button></form>`;
+  $('#review-area').innerHTML = view('validation', {
+    action: select('action', 'Decision', [...(!canConfirm?[]:[['confirm', 'Confirm system suggestions']]), ['correct', 'Correction'], ['reject', 'Reject with feedback']], canConfirm?'confirm':'correct'),
+    health: select('final_health', 'Corrected condition', ['Healthy', 'Stressed', 'At Risk', 'Unknown'].map(v => [v, v]), r.suggested_health),
+    species: select('final_species_id', 'Corrected species', [['', 'Unassigned'], ...catalog.species.map(s => [s.id, [s.local_name,s.common_name,s.scientific_name].filter(Boolean).join(' · ')])], r.suggested_species_id),
+    rarity: select('rarity_level', 'Rarity', ['Unassigned', 'Common', 'Vulnerable', 'Rare'].map(v => [v, v]), r.rarity_level),
+    followup: followUpFields,
+    feedback: feedbackField
+  });
   const update = () => { const action=$('#review [name=action]').value; $('#corrections').hidden=action!=='correct'; $('#corrections').querySelectorAll('select').forEach(input=>input.disabled=action!=='correct'); $('#review [name=expert_feedback]').required=action==='reject'; $('#review [name=needs_follow_up]').disabled=action==='reject'; $('#review [name=needs_follow_up]').closest('label').hidden=action==='reject'; $('#review button[type=submit]').textContent=action==='confirm'?'Confirm system suggestions':action==='correct'?'Save correction':'Reject report'; }; update(); $('#review [name=action]').onchange = update;
   bind($('#review'), async values => {
     if (!(await confirm('Save this review?', 'Your decision and feedback will be saved.'))) return;
@@ -127,7 +173,17 @@ async function reportPage(node, id, reviewMode = false) {
 async function analyticsPage(node,query) { cleanup=await monitoringAnalytics(node,query,title,back); }
 async function clustersPage(node, growth = false, query = {}) {
   const {clusters} = await api('clusters.php', {query});
-  set(node, `${title('Mangrove timeline', 'Choose a site.')}<div id="map" class="map large"></div>${legend}<h2>Clusters</h2>${clusters.length ? `<div class="list">${clusters.map(c => `<a class="report-row" href="#cluster/${c.id}?tab=${growth ? 'growth' : 'health'}"><div><strong>${esc(c.name)}</strong><small>${c.verified_count} verified visits · ${esc(c.barangay_name)}</small></div>${pill(c.latest_health)}</a>`).join('')}</div>` : '<p class="empty">Clusters appear after reports are verified.</p>'}`);
+  set(node, view('clusters', {
+    legend,
+    sites: clusters.length ? `<div class="list">${clusters.map(c => view('cluster-item', {
+      id: c.id,
+      tab: growth ? 'growth' : 'health',
+      name: esc(c.name),
+      visits: c.verified_count,
+      barangay: esc(c.barangay_name),
+      health: pill(c.latest_health)
+    })).join('')}</div>` : '<p class="empty">Clusters appear after reports are verified.</p>'
+  }));
   node.querySelector('.page-head').insertAdjacentHTML('afterend',listFilters(query,[['health','Condition',[['','All conditions'],...['Healthy','Stressed','At Risk','Unknown'].map(v=>[v,v])]]],'Cluster name, code, or barangay'));
   bindListFilters(node,query,q=>listRoute(growth?'growth':'clusters',q),clusters.length);
   if (!clusters.length && (query.q || query.health)) node.querySelector('.empty').textContent='No clusters match. Try another search or clear the filters.';
@@ -139,7 +195,13 @@ async function notificationsPage(node, query) {
 }
 async function profilePage(node) {
   const {user, barangays} = await api('profile.php');
-  set(node, `${title('Profile settings')}<div class="row profile-layout"><section class="card"><h2>Your details</h2><form id="profile">${errorBox}${field('first_name', 'First name', user.first_name, 'text', 'required maxlength="80"')}${field('last_name', 'Last name', user.last_name, 'text', 'required maxlength="80"')}${field('email', 'Email', user.email, 'email', 'readonly')}<small>Your email stays the same.</small>${residentialAddressFields(barangays,user)}${contactFields(user)}<button type="submit">Save profile</button></form></section><section class="card"><h2>Change password</h2><p class="muted">Use 8–25 characters.</p><form id="password">${errorBox}${passwordField('current','Current password',{prefix:'security',current:true})}${passwordField('next','New password',{prefix:'security'})}${passwordField('confirmation','Confirm new password',{prefix:'security'})}<button type="submit">Change password</button></form></section></div>`); back();
+  set(node, view('profile', {
+    first: esc(user.first_name),
+    last: esc(user.last_name),
+    email: esc(user.email),
+    address: residentialAddressFields(barangays,user),
+    contact: contactFields(user)
+  })); back();
   bindPasswordToggles($('#password'));
   bindBarangayPicker($('#profile'),barangays);
   bind($('#profile'), async values => { const result = await api('profile.php', {body: values}); viewer = result.user; toast('Profile updated.'); });
@@ -148,13 +210,45 @@ async function profilePage(node) {
 }
 async function badgesPage(node) {
   const {badges} = await api('badges.php');
-  set(node, `${title('Your badges', 'Earn recognition through verified observations.')}<div class="badge-gallery">${badges.map(b => `<article class="card badge-card ${b.earned?'earned':'in-progress'}"><img class="badge-emblem" src="${esc(asset(b.image_path||'img/badges/first-report.svg'))}" alt="${esc(b.badge_name)} badge" width="104" height="104"><div><p class="eyebrow">${b.earned?'Earned':'In progress'}</p><h2>${esc(b.badge_name)}</h2><p>${esc(b.description)}</p><div class="growth-bar" role="progressbar" aria-label="${esc(b.badge_name)} progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0,Math.min(100,Number(b.progress_percent)||0))}"><span style="width:${Math.max(0,Math.min(100,Number(b.progress_percent)||0))}%"></span></div><p class="muted">${b.earned?'Achievement unlocked':`${b.current_value} / ${b.target_value}`}</p>${b.earned ? `<button class="outline certificate" data-id="${b.id}">Download certificate</button><small>The verification QR is inside your certificate.</small>` : ''}</div></article>`).join('')||'<p class="empty">No badge milestones are available yet.</p>'}</div>`); back();
+  set(node, view('badges', {
+    cards: badges.map(b => view('badge', {
+      state: b.earned?'earned':'in-progress',
+      src: esc(asset(b.image_path||'img/badges/first-report.svg')),
+      alt: esc(b.badge_name),
+      status: b.earned?'Earned':'In progress',
+      name: esc(b.badge_name),
+      description: esc(b.description),
+      label: esc(b.badge_name),
+      value: Math.max(0,Math.min(100,Number(b.progress_percent)||0)),
+      width: Math.max(0,Math.min(100,Number(b.progress_percent)||0)),
+      progress: b.earned?'Achievement unlocked':`${b.current_value} / ${b.target_value}`,
+      download: b.earned ? view('download', { id: b.id }) : ''
+    })).join('')||'<p class="empty">No badge milestones are available yet.</p>'
+  })); back();
   $$('.certificate').forEach(b => b.onclick = async () => { try { await download('certificate.php', 'ManGROOVES-certificate.pdf', {badge_id: b.dataset.id}); } catch (e) { toast(friendly(e)); } });
 }
-function historyTabs(reviews){return `<nav class="actions" aria-label="Reports and monitoring views" style="margin-bottom:20px"><a class="button ${reviews?'outline':''}" href="#reports" ${!reviews?'aria-current="page"':''}>Reports</a><a class="button ${reviews?'':'outline'}" href="#reports?view=reviews" ${reviews?'aria-current="page"':''}>Review activity</a></nav>`;}
+function historyTabs(reviews){return view('report-tabs', {
+  reports: reviews?'outline':'',
+  list: !reviews?'aria-current="page"':'',
+  reviews: reviews?'':'outline',
+  history: reviews?'aria-current="page"':''
+});}
 async function historyPage(node, query) {
   const data = await api('validation-history.php', {query});
-  set(node, `${title('All reports', 'Reports and their review decisions.')}${historyTabs(true)}<div class="list">${data.items.map(v => `<a class="report-row" href="#report/${v.report_id}"><div><strong>${esc(v.report_code)} · ${esc(displayLabel(v.action))}</strong><p>${esc(v.verifier_name ?? v.reviewer ?? 'Automatic check')} · ${esc(v.created_at)}</p><small>${esc(v.previous_health ?? 'Unknown')} → ${esc(v.new_health ?? v.health ?? 'Unconfirmed')}</small></div>${pill(v.new_status ?? v.status)}</a>`).join('') || '<p class="empty">No reviews yet.</p>'}</div>${pager(data, 'reports', {...query,view:'reviews'})}`); back();
+  set(node, view('history', {
+    tabs: historyTabs(true),
+    reviews: data.items.map(v => view('review-row', {
+      id: v.report_id,
+      code: esc(v.report_code),
+      action: esc(displayLabel(v.action)),
+      reviewer: esc(v.verifier_name ?? v.reviewer ?? 'Automatic check'),
+      date: esc(v.created_at),
+      before: esc(v.previous_health ?? 'Unknown'),
+      after: esc(v.new_health ?? v.health ?? 'Unconfirmed'),
+      status: pill(v.new_status ?? v.status)
+    })).join('') || '<p class="empty">No reviews yet.</p>',
+    pager: pager(data, 'reports', {...query,view:'reviews'})
+  })); back();
   node.querySelector('.list').insertAdjacentHTML('beforebegin',listFilters(query,[['action','Decision',[['','All decisions'],['confirm','Confirmed'],['correct','Corrected'],['reject','Rejected']]]],'Report number or reviewer'));
   node.querySelector('.pagination')?.remove();node.insertAdjacentHTML('beforeend',pager(data,'reports',{...query,view:'reviews'}));
   bindListFilters(node,query,q=>listRoute('reports',{...q,view:'reviews'}),data.total);
@@ -189,7 +283,7 @@ async function route() {
       case 'dashboard': return await dashboardPage(node);
       case 'reports': return await reportsPage(node, query);
       case 'explore': cleanup=await exploreSites(node,query,viewer);return;
-      case 'report-map': set(node,`${title('Report map')}<div id="report-map-content"></div>`);back();cleanup=reportMapPage($('#report-map-content'),query);return;
+      case 'report-map': set(node,view('map-page'));back();cleanup=reportMapPage($('#report-map-content'),query);return;
       case 'verification': return await reportsPage(node, query, true);
       case 'report': return await reportPage(node, id, query.review === '1');
       case 'analytics': return await analyticsPage(node, query);
@@ -246,14 +340,14 @@ if (document.getElementById('app')) initialize(restoreAccount).catch(error => {
 export async function renderEmbedded(name, node, query, user) {
   cleanup(); cleanup = () => {};
   viewer = user;loadTheme(user);
-  const layout = html => { node.innerHTML = `<section class="auth card">${html}</section>`; };
+  const layout = html => { node.innerHTML = view('auth', { content: html }); };
   switch (name) {
     case 'register': return registrationPage(layout);
     case 'forgot-password': return recoveryPage(layout);
     case 'login': return signInPage(layout);
     case 'explore': cleanup=await exploreSites(node,query,viewer);return;
     case 'report-map': {
-      set(node, `${title('Report map')}<div id="report-map-content"></div>`); back();
+      set(node, view('map-page')); back();
       cleanup=reportMapPage($('#report-map-content'),query);return;
     }
     case 'reports': return reportsPage(node,query);

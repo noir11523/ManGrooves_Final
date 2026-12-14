@@ -1,21 +1,14 @@
+import {view} from './view.js';
 import {api, friendly} from './client.js';
-import {esc, field, select, pill, map, mapMarkers, mapPoint} from './ui.js';
+import {esc, select, pill, map, mapMarkers, mapPoint} from './ui.js';
 
 // Filter submitted reports without changing their recorded coordinates.
 export function reportMapPage(node, query = {}) {
-  node.innerHTML = `<section class="report-map-page">
-    <div class="card map-search-card">
-      <form id="map-filters" class="map-report-filters"><div class="row">${field('q','Find submitted reports',query.q??'','search','maxlength="200" placeholder="Site, barangay, species or report number"')}${select('status','Review status',[['','All reports'],['verified','Verified'],['pending','Pending'],['rejected','Rejected']],query.status)}${select('health','Condition',[['','All conditions'],...['Healthy','Stressed','At Risk','Unknown'].map(value=>[value,value])],query.health)}</div><div class="actions"><button type="submit">Apply filters</button><button type="button" class="outline" id="reset-map-filters">Reset filters</button></div></form>
-    </div>
-    <div id="map-report-error" class="notice" role="alert" hidden><span></span> <button type="button" class="outline">Try again</button></div>
-    <div class="map-toolbar"><p id="map-count" class="muted" role="status">Loading reports...</p></div>
-    <div id="report-map" class="map large report-map-canvas" aria-label="Report locations"></div>
-    <div id="map-tile-error" class="notice" role="status" hidden>Some map tiles could not load. <button type="button" class="outline">Reload map</button></div>
-    <div class="legend"><span style="--c:#3f7f43">Healthy</span><span style="--c:#cf961d">Stressed</span><span style="--c:#c6513c">At Risk</span><span style="--c:#788778">Unknown</span></div>
-    <p class="muted">Hover over a pin for a summary. Tap or click for details. Colors show condition; pending and rejected reports show the system suggestion.</p>
-    <p id="map-empty" class="muted"></p>
-    <details class="map-results"><summary id="map-results-label">Report list</summary><div id="map-report-list" class="list"></div><button type="button" class="outline" id="more-map-reports" hidden>Show more reports</button></details>
-  </section>`;
+  node.innerHTML = view('report-map', {
+    search: esc(query.q??''),
+    status: select('status','Review status',[['','All reports'],['verified','Verified'],['pending','Pending'],['rejected','Rejected']],query.status),
+    condition: select('health','Condition',[['','All conditions'],...['Healthy','Stressed','At Risk','Unknown'].map(value=>[value,value])],query.health)
+  });
   const root=node.firstElementChild, $=selector=>root.querySelector(selector);
   let disposed=false, generation=0, rows=[], markers=[], bounds=[], following=true, moving=false,listLimit=20;
   const alive=()=>!disposed && root.isConnected;
@@ -25,7 +18,15 @@ export function reportMapPage(node, query = {}) {
   const fit=()=>{if(bounds.length)move(()=>canvas.fitBounds(bounds,{padding:[30,30],maxZoom:16}));};
   const drawList=()=>{
     $('#map-results-label').textContent=`Report list (${rows.length})`;
-    $('#map-report-list').innerHTML=rows.slice(0,listLimit).map(r=>`<article class="report-row"><div><strong>${esc(r.report_code)}</strong><p>${esc(r.cluster_name||r.sitio_name||r.barangay_name||'Location not named')}</p><small>${esc(r.display_health||r.final_health||r.suggested_health||'Unknown')} · ${esc(String(r.submitted_at??'').slice(0,10))}</small>${pill(r.status)}</div><div class="actions">${mapPoint(r)?`<button type="button" class="outline" data-pin="${Number(r.id)}">Show pin</button>`:''}<a class="button outline" href="#report/${Number(r.id)}">View report</a></div></article>`).join('');
+    $('#map-report-list').innerHTML=rows.slice(0,listLimit).map(r=>view('mapped-report', {
+      code: esc(r.report_code),
+      site: esc(r.cluster_name||r.sitio_name||r.barangay_name||'Location not named'),
+      health: esc(r.display_health||r.final_health||r.suggested_health||'Unknown'),
+      date: esc(String(r.submitted_at??'').slice(0,10)),
+      status: pill(r.status),
+      locate: mapPoint(r)?`<button type="button" class="outline" data-pin="${Number(r.id)}">Show pin</button>`:'',
+      id: Number(r.id)
+    })).join('');
     $('#more-map-reports').hidden=rows.length<=listLimit;
   };
   const draw=loading=>{

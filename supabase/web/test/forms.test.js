@@ -1,3 +1,4 @@
+import {phpViews} from '../../scripts/php-views.js';
 // DOM unit tests: actual forms and events, with network/map adapters stubbed.
 // These do not replace visual browser/device testing.
 import test from 'node:test';
@@ -15,6 +16,7 @@ import {photoCredits,withPhotoCredits} from '../../functions/api/core/reference-
 
 const reference = JSON.parse(await readFile(new URL('../../data/reference.json', import.meta.url), 'utf8'));
 const dom = new JSDOM('<main id="page"></main><div id="toast" hidden></div><dialog id="confirm"><h2 id="confirm-title"></h2><p id="confirm-body"></p></dialog>', {url: 'http://localhost:5002/#submit'});
+dom.window.document.body.insertAdjacentHTML('beforeend', phpViews());
 for (const key of ['window', 'document', 'location', 'navigator', 'FormData', 'File', 'FileReader', 'Event']) {
   Object.defineProperty(globalThis, key, {value: dom.window[key], configurable: true});
 }

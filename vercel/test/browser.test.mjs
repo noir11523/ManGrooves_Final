@@ -1,3 +1,4 @@
+import {phpViews} from '../../supabase/scripts/php-views.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
@@ -5,6 +6,7 @@ import {build} from 'esbuild';
 import {JSDOM} from '../../supabase/node_modules/jsdom/lib/api.js';
 import {phpRoute} from '../src/routes.js';
 const dom=new JSDOM('<meta name="csrf-token" content="csrf"><meta name="cloud-api-base" content="https://project.supabase.co/functions/v1/api/"><div class="cloud-panel"><div id="cloud-content"></div><div id="toast" hidden></div></div>',{url:'https://mangrooves.example/register.php'});
+dom.window.document.body.insertAdjacentHTML('beforeend', phpViews());
 for(const key of ['window','document','location','history','navigator','FormData','File','Event'])Object.defineProperty(globalThis,key,{value:dom.window[key],configurable:true});
 const client=await import('../src/client.js');
 const bundle=await build({entryPoints:[fileURLToPath(new URL('../../supabase/web/src/app.js',import.meta.url))],bundle:true,write:false,format:'esm',platform:'node',plugins:[{name:'test-adapters',setup(b){
@@ -57,6 +59,15 @@ test('embedded reports preserve attention filters and report details links',asyn
 });
 test('PHP routes preserve IDs, filters and legacy timeline URLs',()=>{
  assert.equal(phpRoute('#report/9'),'/report-detail.php?id=9');assert.equal(phpRoute('#growth'),'/clusters.php?view=growth');assert.equal(phpRoute('#cluster/2?tab=growth'),'/cluster.php?tab=growth&id=2');assert.equal(phpRoute('#reports?needs_attention=1&page=2'),'/reports.php?needs_attention=1&page=2');assert.equal(phpRoute('#about'),null);assert.equal(phpRoute('#https://evil.test'),null);
+});
+test('PHP view slots keep API values and filter input as literal data',async()=>{
+ const literal='"><img src=x onerror=alert(1)> __mg_label__ <!--mg:rows--> $&';
+ globalThis.testApi=async()=>({items:[{actor_name:literal,action:literal,entity_type:'report',entity_id:7}],page:1,pages:1,total:1});
+ await renderEmbedded('audit',node,{q:literal},{role:'system_admin'});
+ assert.equal(node.querySelector('[name=q]').value,literal);
+ assert.equal(node.querySelector('td:nth-child(2)').textContent,literal);
+ assert.equal(node.querySelector('td:nth-child(3)').textContent,literal);
+ assert.equal(node.querySelector('img'),null);
 });
 test('PHP report map mounts with the current submitted-report filters',async()=>{
  globalThis.testApi=async path=>{assert.equal(path,'reports.php');return {items:[],pages:1,total:0};};

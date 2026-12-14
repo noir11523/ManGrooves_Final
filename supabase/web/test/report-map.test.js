@@ -1,3 +1,4 @@
+import {phpViews} from '../../scripts/php-views.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
@@ -8,6 +9,7 @@ import {phpRoute} from '../../../vercel/src/routes.js';
 
 // Real Leaflet controls, markers and camera; only API responses are mocked.
 const dom=new JSDOM('<main id="page"></main>',{url:'https://mangrooves.example/report-map.php'});
+dom.window.document.body.insertAdjacentHTML('beforeend', phpViews());
 for(const name of ['window','document','navigator','HTMLElement','Element','SVGElement','Event','KeyboardEvent'])Object.defineProperty(globalThis,name,{value:dom.window[name],configurable:true});
 dom.window.SVGSVGElement.prototype.createSVGRect=()=>({});
 dom.window.HTMLElement.prototype.scrollIntoView=()=>{};

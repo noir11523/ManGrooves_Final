@@ -1,3 +1,4 @@
+import {view} from './view.js';
 import L from 'leaflet';
 import { api, apiUrl } from './client.js';
 export const $ = selector => document.querySelector(selector);
@@ -35,16 +36,20 @@ export function reportTable(items, {guardian = false, verification = false} = {}
     return Number.isNaN(parsed.valueOf()) ? value : parsed.toLocaleString('en-PH',{timeZone:'Asia/Manila',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
   };
   const headers = verification ? ['Report','Submitted by / location','Assessment','Submitted','Status','Action'] : ['Report',...(!guardian?['Submitted by']:[]),'Site','Condition','Status','Submitted','Action'];
-  return `<section class="report-table-card"><div class="table-wrap"><table class="report-table"><caption class="sr-only">${verification?'Verification reports':guardian?'Your reports':'Community reports'}</caption><thead><tr>${headers.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${items.map(r=>{
-    const site=r.cluster_name||r.sitio_name||r.barangay_name||'New site',species=speciesNames(r);
-    const cell=(label,html)=>`<td data-label="${esc(label)}">${html}</td>`;
-    const report=cell('Report',`<strong>${esc(r.report_code)}</strong>`);
-    const person=cell(verification?'Submitted by / location':'Submitted by',`${esc(r.guardian_name||'Community member')}${verification?`<small>${esc(site)}${r.barangay_name&&r.barangay_name!==site?` · ${esc(r.barangay_name)}`:''}</small>`:''}`);
-    const health=cell(verification?'Assessment':'Condition',`${pill(r.display_health||r.final_health||r.suggested_health||'Unknown')}${verification?`<small>${species}</small>`:''}`);
-    const submitted=cell('Submitted',esc(date(r.submitted_at))),status=cell('Status',pill(r.status)+(r.status==='verified'&&r.needs_attention?'<small>Needs attention</small>':'')+(r.needs_follow_up?`<small>${r.active_child_id?'Follow-up submitted':'Follow-up needed'}</small>`:''));
-    const action=cell('Action',`<a class="button ${(verification&&r.status==='pending'||r.can_review)?'':'outline'}" href="#report/${r.id}${verification||r.can_review||r.can_manage_follow_up?'?review=1':''}" aria-label="${(verification&&r.status==='pending'||r.can_review)?'Review':'View'} ${esc(r.report_code)}">${(verification&&r.status==='pending'||r.can_review)?'Review':'View'}</a>${guardian&&r.can_follow_up?` <a class="button outline" href="#submit?parent=${r.id}&cluster=${r.cluster_id}">Submit follow-up</a>`:''}`);
-    return `<tr>${verification?report+person+health+submitted+status+action:report+(!guardian?person:'')+cell('Site',`${esc(site)}<small>${species}</small>`)+health+status+submitted+action}</tr>`;
-  }).join('')}</tbody></table></div></section>`;
+  return view('report-table', {
+    caption: verification?'Verification reports':guardian?'Your reports':'Community reports',
+    headers: headers.map(label=>`<th scope="col">${label}</th>`).join(''),
+    rows: items.map(r=>{
+      const site=r.cluster_name||r.sitio_name||r.barangay_name||'New site',species=speciesNames(r);
+      const cell=(label,html)=>`<td data-label="${esc(label)}">${html}</td>`;
+      const report=cell('Report',`<strong>${esc(r.report_code)}</strong>`);
+      const person=cell(verification?'Submitted by / location':'Submitted by',`${esc(r.guardian_name||'Community member')}${verification?`<small>${esc(site)}${r.barangay_name&&r.barangay_name!==site?` · ${esc(r.barangay_name)}`:''}</small>`:''}`);
+      const health=cell(verification?'Assessment':'Condition',`${pill(r.display_health||r.final_health||r.suggested_health||'Unknown')}${verification?`<small>${species}</small>`:''}`);
+      const submitted=cell('Submitted',esc(date(r.submitted_at))),status=cell('Status',pill(r.status)+(r.status==='verified'&&r.needs_attention?'<small>Needs attention</small>':'')+(r.needs_follow_up?`<small>${r.active_child_id?'Follow-up submitted':'Follow-up needed'}</small>`:''));
+      const action=cell('Action',`<a class="button ${(verification&&r.status==='pending'||r.can_review)?'':'outline'}" href="#report/${r.id}${verification||r.can_review||r.can_manage_follow_up?'?review=1':''}" aria-label="${(verification&&r.status==='pending'||r.can_review)?'Review':'View'} ${esc(r.report_code)}">${(verification&&r.status==='pending'||r.can_review)?'Review':'View'}</a>${guardian&&r.can_follow_up?` <a class="button outline" href="#submit?parent=${r.id}&cluster=${r.cluster_id}">Submit follow-up</a>`:''}`);
+      return `<tr>${verification?report+person+health+submitted+status+action:report+(!guardian?person:'')+cell('Site',`${esc(site)}<small>${species}</small>`)+health+status+submitted+action}</tr>`;
+    }).join('')
+  });
 }
 export const healthColor = health => ({Healthy: '#3f7f43', Stressed: '#cf961d', 'At Risk': '#c6513c'}[health] ?? '#788778');
 export function mapPoint(item) {

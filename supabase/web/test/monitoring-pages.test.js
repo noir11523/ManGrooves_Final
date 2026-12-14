@@ -1,3 +1,4 @@
+import {phpViews} from '../../scripts/php-views.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
@@ -5,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {JSDOM} from 'jsdom';
 
 const dom=new JSDOM('<main id="page"></main>',{url:'https://example.test/explore.php'});
+dom.window.document.body.insertAdjacentHTML('beforeend', phpViews());
 for(const key of ['window','document','navigator','HTMLElement','Element','SVGElement','Event','KeyboardEvent','FormData'])Object.defineProperty(globalThis,key,{value:dom.window[key],configurable:true});
 dom.window.SVGSVGElement.prototype.createSVGRect=()=>({});dom.window.HTMLElement.prototype.scrollIntoView=()=>{};
 Object.defineProperty(dom.window.HTMLElement.prototype,'clientWidth',{get(){return this.id==='explore-map'?600:0;}});

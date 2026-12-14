@@ -1,3 +1,4 @@
+import {view} from './view.js';
 import {bindPhotoPreview} from './photo-preview.js';
 import {prepareReportPhoto} from './photo-quality.js';
 import {namedAddress,addressReady,resolvedAddress,addressPoint} from './report-address.js';
@@ -9,7 +10,7 @@ import L from 'leaflet';
 import { api, apiUrl, friendly } from './client.js';
 import {ReportDraftStore} from './report-draft.js';
 import locationTools from '../../../public/assets/js/live-location.js';
-import { $, $$, esc, pill, speciesNames, field, select, formValues, errorBox, showError, toast, confirm, map, asset } from './ui.js';
+import { $, $$, esc, pill, speciesNames, select, formValues, showError, toast, confirm, map, asset } from './ui.js';
 
 export const reportDraft = {
   dirty: false, fields: {}, observations: {}, photo: null, closeupPhoto: null, extraPhotos: [], step: 0, category: 0, preview: null, followup: false,
@@ -184,7 +185,13 @@ export async function reportWizard(node, query, user = null) {
       catch { draft.step = 2; draftMessage = 'Draft restored. Check the checklist before reviewing your report.'; }
     }
     if (stopped || !node.isConnected) return;
-    node.innerHTML = `<div class="page-head"><div><p class="eyebrow">Mangrove report</p><h1>Submit Report</h1></div><a class="button outline" href="#reports">Close</a></div><div class="steps" aria-label="Report steps">${['Details', 'Location', 'Traits and Conditions', 'Review'].map((label, i) => `<span class="${draft.step === i ? 'active' : ''}" ${draft.step === i ? 'aria-current="step"' : ''}>${i + 1}. ${label}</span>`).join('')}</div><section class="card report-task" data-step="${draft.step}"><form id="report-form">${errorBox}<div id="step-body"></div><div class="actions form-actions"><button type="button" id="previous" class="outline" ${draft.step ? '' : 'hidden'}>${draft.step ? '← Back' : 'Cancel'}</button><button id="next" type="submit">${draft.step === 3 ? 'Submit Report' : 'Continue →'}</button></div></form></section>`;
+    node.innerHTML = view('wizard', {
+      steps: ['Details', 'Location', 'Traits and Conditions', 'Review'].map((label, i) => `<span class="${draft.step === i ? 'active' : ''}" ${draft.step === i ? 'aria-current="step"' : ''}>${i + 1}. ${label}</span>`).join(''),
+      step: draft.step,
+      visibility: draft.step ? '' : 'hidden',
+      back: draft.step ? '← Back' : 'Cancel',
+      next: draft.step === 3 ? 'Submit Report' : 'Continue →'
+    });
     node.querySelector('.steps').insertAdjacentHTML('afterend', '<p id="draft-notice" class="notice" role="status" hidden></p>');
     status();
     const cancelButton=node.querySelector('.page-head a');let handlingForm=false,cancelling=false;
@@ -255,19 +262,24 @@ export async function reportWizard(node, query, user = null) {
       : isPhotoConflict(error)?photoConflictMessage(error):friendly(error);
   async function details() {
     node.querySelector('#report-form .error').style.whiteSpace='pre-line';
-    $('#step-body').innerHTML = `<h2>What did you observe?</h2><div class="field report-photo-picker"><span>Site overview</span><small>Show the whole mangrove and its surroundings.</small><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" hidden><input type="file" id="camera-photo" accept="image/*" capture="environment" hidden><div class="actions"><button type="button" class="outline" id="take-photo">Camera</button><button type="button" class="outline" id="choose-photo">Gallery</button></div><small>JPG, PNG, or WebP · Up to 5 MB</small></div><img id="photo-preview" class="preview-photo" alt="Your selected photo" ${draft.photo ? '' : 'hidden'}>
-      <div class="row">${select('cluster_id', 'Site', [['', 'New site'], ...data.clusters.map(c => [c.id, c.name])], draft.fields.cluster_id, draft.fields.parent_report_id?'disabled':'')}${field('sitio_name', 'Location name', draft.fields.sitio_name, 'text', 'required maxlength="120" placeholder="Sitio or nearby landmark"')}</div>${draft.fields.parent_report_id?'<p class="muted">This follow-up stays linked to its requested site.</p>':''}
-      <input type="checkbox" id="followup" name="followup" hidden ${draft.fields.parent_report_id ? 'checked' : ''}><div id="followup-options" ${draft.fields.parent_report_id ? '' : 'hidden'}></div>
-      <div class="row count-row">${field('observed_alive_count', 'Living mangroves counted', draft.fields.observed_alive_count, 'number', 'required min="0" max="1000000" step="1"')}</div>
-      <label class="field"><span>Notes (optional)</span><textarea name="guardian_remarks" maxlength="5000">${esc(draft.fields.guardian_remarks)}</textarea></label>`;
+    $('#step-body').innerHTML = view('details', {
+      preview: draft.photo ? '' : 'hidden',
+      site: select('cluster_id', 'Site', [['', 'New site'], ...data.clusters.map(c => [c.id, c.name])], draft.fields.cluster_id, draft.fields.parent_report_id?'disabled':''),
+      location: esc(draft.fields.sitio_name),
+      note: draft.fields.parent_report_id?'<p class="muted">This follow-up stays linked to its requested site.</p>':'',
+      checked: draft.fields.parent_report_id ? 'checked' : '',
+      visibility: draft.fields.parent_report_id ? '' : 'hidden',
+      count: esc(draft.fields.observed_alive_count),
+      remarks: esc(draft.fields.guardian_remarks)
+    });
     const locationField=node.querySelector('[name=sitio_name]').closest('.field');
     const siteRow=locationField.closest('.row');siteRow.classList.remove('row');
-    locationField.innerHTML=`<span>Search a barangay or landmark</span><input id="place-search" name="place_query" type="search" autocomplete="off" maxlength="150" placeholder="Enter a barangay, street, or landmark" value="${esc(draft.fields.place_query??draft.fields.sitio_name??'')}"><small>Choose a result, then check the pin in Location.</small>`;
+    locationField.innerHTML=view('place-search', { query: esc(draft.fields.place_query??draft.fields.sitio_name??'') });
     locationField.insertAdjacentHTML('afterend','<div id="place-results" class="list" role="status"></div>');
     locationField.hidden=Boolean(draft.fields.cluster_id);
     const locationName=document.createElement('input');locationName.type='hidden';locationName.name='sitio_name';locationName.value=draft.fields.sitio_name;
     siteRow.after(locationName);
-    $('#photo-preview').insertAdjacentHTML('afterend','<div class="field report-photo-picker"><span>Close-up</span><small>Show leaves, roots, or any visible damage up close.</small><input type="file" name="closeup_photo" accept="image/jpeg,image/png,image/webp" hidden><div class="actions"><button type="button" class="outline" id="closeup-camera">Camera</button><button type="button" class="outline" id="closeup-gallery">Gallery</button></div><img id="closeup-preview" class="preview-photo" alt="Your close-up photo" hidden></div>');
+    $('#photo-preview').insertAdjacentHTML('afterend',view('closeup'));
     const photoGrid=document.createElement('div');photoGrid.className='report-photo-grid';
     const overview=node.querySelector('.report-photo-picker'),closeup=$('#closeup-preview').closest('.report-photo-picker');
     overview.before(photoGrid);photoGrid.append(overview,closeup);overview.append($('#photo-preview'));
@@ -276,7 +288,7 @@ export async function reportWizard(node, query, user = null) {
       remove.onclick=()=>{if(photoBusy)return;draft[key]=null;changed();showPhoto();};
       bindPhotoPreview($('#'+id),`Enlarge ${label} photo`);
     }
-    photoGrid.insertAdjacentHTML('afterend', '<div class="extra-photo-picker" aria-label="Extra photos (optional)"><div id="extra-previews"></div><button type="button" class="outline add-photo" id="add-photos" aria-label="Add another photo"><span aria-hidden="true">＋</span> Photo</button><small id="extra-count"></small><input id="extra-photos" name="extra_photos" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden></div>');
+    photoGrid.insertAdjacentHTML('afterend', view('extra-photos'));
     let photoBusy=false,followupBlocked=false;
     const coverageNotice=document.createElement('div');coverageNotice.className='notice';coverageNotice.hidden=true;
     coverageNotice.innerHTML='<span role="status"></span>';
@@ -354,7 +366,7 @@ export async function reportWizard(node, query, user = null) {
     $('#add-photos').onclick=()=>$('#extra-photos').click();
     $('#extra-photos').onchange=event=>{void addPhotos([...event.target.files]);event.target.value='';};
     const countInput=$('[name=observed_alive_count]');
-    countInput.closest('.row').insertAdjacentHTML('afterend',`<div class="count-choice"><label class="count-toggle"><input id="count-unknown" type="checkbox" aria-describedby="count-hint" ${draft.fields.count_unknown==='1'?'checked':''}><span>Unable to count</span></label><p id="count-hint" role="status" hidden></p></div>`);
+    countInput.closest('.row').insertAdjacentHTML('afterend',view('count-choice', { checked: draft.fields.count_unknown==='1'?'checked':'' }));
     const updateCount=()=>{const unknown=$('#count-unknown').checked;draft.fields.count_unknown=unknown?'1':'0';countInput.disabled=unknown;countInput.required=!unknown;countInput.closest('.row').hidden=unknown;$('#count-hint').hidden=!unknown;$('#count-hint').textContent='Select a site or enter a barangay.';siteRow.hidden=!unknown&&!draft.fields.parent_report_id&&!detailsCoverageBlocked();$('[name=sitio_name]').required=unknown&&!draft.fields.cluster_id;};
     siteRow.before(node.querySelector('.count-choice'));updateCount();$('#count-unknown').onchange=()=>{updateCount();changed();};
     const placeInput = $('[name=sitio_name]');placeInput.required=draft.fields.count_unknown==='1'&&!draft.fields.cluster_id;
@@ -467,7 +479,7 @@ export async function reportWizard(node, query, user = null) {
     };
   }
   function locationStep() {
-    $('#step-body').innerHTML = `<div class="report-location"><div class="location-tools"><h2>Where is the mangrove?</h2><label class="field"><span>Search a barangay or landmark</span><input id="place-search" name="place_query" type="search" autocomplete="off" placeholder="Barangay, street, or landmark"><small>Choose a result or move the pin.</small></label><div id="place-results" class="list" role="status"></div><div class="actions location-actions"><button type="button" id="gps" aria-describedby="location-status">Use my location</button><button type="button" id="manual-pin" class="outline">Adjust pin</button></div><p id="location-status" class="muted" role="status">Check the pin.</p><div class="address-status" aria-live="polite"><span id="nearby-address"></span></div><p id="report-barangay" role="status"></p></div><div id="location-map" class="map"></div></div><input type="hidden" name="latitude" value="${esc(draft.fields.latitude??'')}"><input type="hidden" name="longitude" value="${esc(draft.fields.longitude??'')}">`;
+    $('#step-body').innerHTML = view('location', { latitude: esc(draft.fields.latitude??''), longitude: esc(draft.fields.longitude??'') });
     const locationInput = $('#place-search');
     locationInput.readOnly=Boolean(draft.fields.parent_report_id);
     const gpsButton = $('#gps');
@@ -649,8 +661,34 @@ export async function reportWizard(node, query, user = null) {
     const sighting=data.criteria.find(c=>c.code==='bio_indicators')?.options.find(o=>
       (draft.observations.bio_indicators??[]).includes(o.id)&&!['unknown','none_of_the_above'].includes(o.code));
     if(sighting)resolveAnimalChoices(data.criteria,draft.observations,'bio_indicators',sighting.code);
-    $('#step-body').innerHTML = `<h2>What can you see?</h2><p>Choose what you see. Tap a photo to enlarge it.</p>${data.criteria.map(c => `<fieldset class="choice-group"><legend>${esc(c.name)}</legend><p>${esc(c.question_text)}</p><div class="choice-grid">${c.options.map(o => `<label class="choice"><input type="${c.selection_mode === 'multiple' ? 'checkbox' : 'radio'}" name="obs_${esc(c.code)}" value="${o.id}" data-code="${esc(o.code)}" ${draft.observations[c.code]?.includes(o.id) ? 'checked' : ''}>${o.image_path ? `<img src="${esc(asset(o.image_path))}" alt="">` : ''}<span>${esc(o.label)}</span></label>`).join('')}</div></fieldset>`).join('')}`;
-    $('#step-body').insertAdjacentHTML('beforeend', `<h2>Identify the mangrove</h2><p>Choose the closest visible feature. Photos show examples; compare them with what you see at the site.</p>${reportTraits.map(key=>{const label=traitHeadings[key]??key;return `<fieldset class="choice-group"><legend>${esc(data.trait_categories?.[key]?.name??label)}</legend><p>${esc(data.trait_categories?.[key]?.question_text??'')}</p><div class="choice-grid">${data.traits[key].map(value=>`<label class="choice"><input type="radio" name="${key}" value="${esc(value)}" ${draft.fields[key]===value?'checked':''}>${data.trait_images?.[key]?.[value]?`<img src="${esc(asset(data.trait_images[key][value]))}" alt="">`:''}<span>${esc(data.trait_labels?.[key]?.[value]||traitLabels[value]||value)}</span></label>`).join('')}</div></fieldset>`;}).join('')}`);
+    $('#step-body').innerHTML = view('conditions', {
+      questions: data.criteria.map(c => view('condition', {
+        name: esc(c.name),
+        question: esc(c.question_text),
+        choices: c.options.map(o => view('condition-choice', {
+          type: c.selection_mode === 'multiple' ? 'checkbox' : 'radio',
+          group: esc(c.code),
+          id: o.id,
+          code: esc(o.code),
+          checked: draft.observations[c.code]?.includes(o.id) ? 'checked' : '',
+          image: o.image_path ? `<img src="${esc(asset(o.image_path))}" alt="">` : '',
+          label: esc(o.label)
+        })).join('')
+      })).join('')
+    });
+    $('#step-body').insertAdjacentHTML('beforeend', view('traits', {
+      questions: reportTraits.map(key=>{const label=traitHeadings[key]??key;return view('trait', {
+        name: esc(data.trait_categories?.[key]?.name??label),
+        question: esc(data.trait_categories?.[key]?.question_text??''),
+        choices: data.traits[key].map(value=>view('trait-choice', {
+          key,
+          value: esc(value),
+          checked: draft.fields[key]===value?'checked':'',
+          image: data.trait_images?.[key]?.[value]?`<img src="${esc(asset(data.trait_images[key][value]))}" alt="">`:'',
+          label: esc(data.trait_labels?.[key]?.[value]||traitLabels[value]||value)
+        })).join('')
+      });}).join('')
+    }));
     const headings=$$('#step-body h2');headings[0].textContent='Traits and site conditions';headings[1].textContent='Mangrove identification traits';
     const body=$('#step-body'), originalGroups=[...body.querySelectorAll('fieldset.choice-group')];
     const originalKeys=[...data.criteria.map(c=>c.code),...reportTraits];
@@ -710,7 +748,19 @@ export async function reportWizard(node, query, user = null) {
   }
   function summary() {
     const c = draft.preview?.classification, species = draft.preview?.species?.best;
-    $('#step-body').innerHTML = `<h2>Review your report</h2><p>Check everything below. You can still make changes.</p><section class="summary-card report-review"><h3>Details <button type="button" class="link edit" data-step="0">Edit</button></h3><div class="review-photos"><figure><img id="summary-photo" class="inline-photo" alt="Site overview"><figcaption>Site overview</figcaption></figure><figure><img id="summary-closeup" class="inline-photo" alt="Close-up"><figcaption>Close-up</figcaption></figure></div><dl class="summary"><dt>Location name</dt><dd>${esc(draft.fields.sitio_name)}</dd><dt>Living mangroves</dt><dd>${draft.fields.count_unknown==='1'?'Unable to count':esc(draft.fields.observed_alive_count)}</dd><dt>Species name</dt><dd>${speciesNames(species)}</dd><dt>Notes</dt><dd>${esc(draft.fields.guardian_remarks || 'None')}</dd>${draft.fields.parent_report_id ? `<dt>Follow-up</dt><dd>${esc(draft.fields.parent_report_code || 'Previous visit')}</dd>` : ''}</dl></section><section class="summary-card"><h3>Location <button type="button" class="link edit" data-step="1">Edit</button></h3><p>${esc(draft.fields.latitude)}, ${esc(draft.fields.longitude)} · ${draft.fields.location_source === 'gps' ? `Device location (about ${Math.round(Number(draft.fields.location_accuracy))} m)` : 'Manual pin'}</p></section><section class="summary-card"><h3>Observations <button type="button" class="link edit" data-step="2">Edit</button></h3>${pill(c?.status ?? 'Unknown')}<p>${c?.health_score == null ? 'An expert will review the uncertain answers.' : `${c.health_score} / 6 condition points. An expert will review this report.`}</p>${categoryOrder.map(key=>{if(reportTraits.includes(key))return `<p><strong>${esc(data.trait_categories?.[key]?.name??traitHeadings[key]??key)}:</strong> ${esc(data.trait_labels?.[key]?.[draft.fields[key]]??draft.fields[key]??'')}</p>`;const criterion=data.criteria.find(c=>c.code===key);return criterion?`<p><strong>${esc(criterion.name)}:</strong> ${criterion.options.filter(o=>draft.observations[key]?.includes(o.id)).map(o=>esc(o.label)).join(', ')||'None selected'}</p>`:'';}).join('')}</section><label class="check"><input type="checkbox" id="field-confirm" required><span>This photo, location, and observations describe my field visit.</span></label>`;
+    $('#step-body').innerHTML = view('review', {
+      location: esc(draft.fields.sitio_name),
+      count: draft.fields.count_unknown==='1'?'Unable to count':esc(draft.fields.observed_alive_count),
+      species: speciesNames(species),
+      notes: esc(draft.fields.guardian_remarks || 'None'),
+      followup: draft.fields.parent_report_id ? `<dt>Follow-up</dt><dd>${esc(draft.fields.parent_report_code || 'Previous visit')}</dd>` : '',
+      lat: esc(draft.fields.latitude),
+      lng: esc(draft.fields.longitude),
+      source: draft.fields.location_source === 'gps' ? `Device location (about ${Math.round(Number(draft.fields.location_accuracy))} m)` : 'Manual pin',
+      condition: pill(c?.status ?? 'Unknown'),
+      score: c?.health_score == null ? 'An expert will review the uncertain answers.' : `${c.health_score} / 6 condition points. An expert will review this report.`,
+      answers: categoryOrder.map(key=>{if(reportTraits.includes(key))return `<p><strong>${esc(data.trait_categories?.[key]?.name??traitHeadings[key]??key)}:</strong> ${esc(data.trait_labels?.[key]?.[draft.fields[key]]??draft.fields[key]??'')}</p>`;const criterion=data.criteria.find(c=>c.code===key);return criterion?`<p><strong>${esc(criterion.name)}:</strong> ${criterion.options.filter(o=>draft.observations[key]?.includes(o.id)).map(o=>esc(o.label)).join(', ')||'None selected'}</p>`:'';}).join('')
+    });
     if (draft.photo) { if (photoUrl) URL.revokeObjectURL(photoUrl); photoUrl = URL.createObjectURL(draft.photo); $('#summary-photo').src = photoUrl; }
     if(draft.closeupPhoto){if(closeupUrl)URL.revokeObjectURL(closeupUrl);closeupUrl=URL.createObjectURL(draft.closeupPhoto);$('#summary-closeup').src=closeupUrl;}
     extraUrls.forEach(URL.revokeObjectURL);extraUrls=draft.extraPhotos.map(p=>URL.createObjectURL(p));

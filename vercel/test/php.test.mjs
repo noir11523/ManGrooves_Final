@@ -219,6 +219,38 @@ test('all roles keep account actions in the top bar and reachable mobile navigat
     dom.window.close();
   }
 });
+test('PHP sends real module markup for the requested route, before JavaScript runs',async()=>{
+  const clients={guest:await browser()};
+  for(const role of ['guardian','expert','admin'])clients[role]=(await login(role)).b;
+  for(const [role,path,fragment,selector] of [
+    ['guest','/login.php','sign-in','#login'],
+    ['guest','/register.php','registration','#registration'],
+    ['guest','/forgot-password.php','recovery','#recovery'],
+    ['admin','/admin/users.php','staff','#staff-credential'],
+    ['guardian','/submit-report.php','wizard','#report-form'],
+    ['guardian','/report-detail.php?id=7','report','.report-checklist'],
+    ['expert','/admin/verification.php','reports','#filters'],
+    ['expert','/admin/report.php?id=7','validation','#review'],
+    ['admin','/admin/checklist.php','category','.category-types'],
+    ['guardian','/clusters.php?view=growth','clusters','#map'],
+    ['expert','/admin/cluster.php?id=1','timeline','#verified-visits'],
+    ['expert','/admin/species.php?tab=sites','sites','#add-site'],
+    ['guardian','/analytics.php','analytics','#analytics-filters'],
+    ['expert','/badges.php','badges','.badge-gallery'],
+    ['admin','/admin/certificate-settings.php','certificate','#certificate-settings'],
+    ['admin','/admin/audit.php','audit','table tbody']
+  ]){
+    const {text,res}=await clients[role].request(path);
+    assert.equal(res.status,200,path);
+    const dom=new JSDOM(text),doc=dom.window.document;
+    const template=doc.querySelector(`template[data-mg-view="${fragment}"]`);
+    assert.ok(template?.content.querySelector(selector),path);
+    if(role==='guardian')assert.equal(doc.querySelector('template[data-mg-view="validation"]'),null);
+    assert.equal(doc.querySelectorAll('template[data-mg-view="audit"]').length,fragment==='audit'?1:0,path);
+    assert.equal(doc.querySelectorAll('#cloud-content form').length,0,'keep forms inert until bindings are ready');
+    dom.window.close();
+  }
+});
 test('CSRF and route allowlists reject forged actions and external targets',async()=>{
   const {b}=await login();assert.equal((await b.request('/cloud-session.php',{action:'token'},{headers:{'X-CSRF-Token':'bad'}})).res.status,419);
   for(const route of ['https://evil.test','../users.php','account-security.php','submit-report.php'])assert.equal((await b.request('/cloud-api.php?route='+encodeURIComponent(route),{})).res.status,404);

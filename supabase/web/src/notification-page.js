@@ -1,3 +1,4 @@
+import {view} from './view.js';
 import {api,friendly} from './client.js';
 import {esc,pager,toast} from './ui.js';
 import {notificationRoute} from './notification-updates.js';
@@ -10,7 +11,12 @@ export async function notificationsPage(node,query,title,back) {
     try{
       const data=await api('notifications.php',{query});if(stopped||!node.isConnected)return;
       revision=data.revision;
-      node.innerHTML=`${title('Notifications',`${data.unread} unread`)}<button id="mark-all" class="outline" ${data.unread?'':'hidden'}>Mark all read</button><div class="list" style="margin-top:20px">${data.notifications.map(n=>`<button class="report-row notification" data-id="${n.id}"><div><strong>${n.read_at?'':'● '}${esc(n.title)}</strong><p>${esc(n.message)}</p><small>${esc(n.created_at)}</small></div></button>`).join('')||'<p class="empty">Applications, report updates, feedback, and badges will appear here.</p>'}</div>${pager(data,'notifications')}`;
+      node.innerHTML=view('notifications', {
+        title: title('Notifications',`${data.unread} unread`),
+        visibility: data.unread?'':'hidden',
+        notices: data.notifications.map(n=>view('notice', { id: n.id, unread: n.read_at?'':'● ', title: esc(n.title), message: esc(n.message), date: esc(n.created_at) })).join('')||'<p class="empty">Applications, report updates, feedback, and badges will appear here.</p>',
+        pager: pager(data,'notifications')
+      });
       back();
       const changed=result=>emit('mangrooves:notifications-changed',result);
       node.querySelector('#mark-all').onclick=async event=>{

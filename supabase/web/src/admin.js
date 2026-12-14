@@ -1,10 +1,11 @@
+import {view} from './view.js';
 import {choiceOrder} from './choice-order.js';
 import {traitHeadings} from './trait-labels.js';
 import {traitControls} from './trait-controls.js';
 import {adminList} from './admin-lists.js';
 import {sitesPage,catalogTabs} from './sites-page.js';
 import { api, friendly } from './client.js';
-import { $, $$, esc, field, select, formValues, errorBox, showError, toast, confirm, pager, asset } from './ui.js';
+import { $, $$, esc, field, formValues, showError, toast, confirm, pager, asset } from './ui.js';
 import {listFilters, bindListFilters, listRoute, filterLocalList} from './list-filters.js';
 
 function head(title, note = '') { return `<div class="page-head"><div><h1>${esc(title)}</h1><p class="muted">${esc(note)}</p></div><a class="button outline" href="#dashboard">← Dashboard</a></div>`; }
@@ -13,7 +14,7 @@ const labels = { unknown: 'Not Sure', all_of_the_above: 'All of the above', none
 export async function checklistPage(node,focusKey=null) {
   const [{criteria},traitData] = await Promise.all([api('checklist.php'),api('trait-images.php')]);
   if (!node.isConnected) return;
-  node.innerHTML = `<section class="checklist-page">${head('Condition checklist', 'Edit questions, photos, and choices. Existing reports keep their original answers.')}<p class="notice">Condition uses leaf color, pests, and roots: 6 Healthy · 3–5 Stressed · 0–2 At Risk. All of the above uses the lowest condition score. Not Sure in these three checks leaves the total incomplete. Supporting observations provide additional information for Expert review and do not affect mangrove condition scoring.</p><div id="criteria"></div></section>`;
+  node.innerHTML = view('checklist');
   const root = $('#criteria'); let temporaryId = -1;
   node=node.querySelector('.checklist-page');
   root.insertAdjacentHTML('afterend','<div id="trait-editors"></div>');
@@ -96,13 +97,30 @@ export async function checklistPage(node,focusKey=null) {
       }
     }
     function render() {
-      wrapper.innerHTML = `<summary><strong>${esc(data.name)}</strong><span class="muted">${['leaf_color','pests','roots'].includes(data.code) ? '0–2 condition points' : 'Supporting observations'}</span></summary><form>${errorBox}<div class="row">${field('name', 'Category name', data.name, 'text', 'required maxlength="120"')}${field('question_text', 'Question', data.question_text, 'text', 'required maxlength="255"')}</div><div class="actions"><button type="submit">Save changes</button></div>
-        <div class="choice-grid" style="margin-top:18px">${data.options.map(o => {
+      wrapper.innerHTML = view('criterion', {
+        name: esc(data.name),
+        scoring: ['leaf_color','pests','roots'].includes(data.code) ? '0–2 condition points' : 'Supporting observations',
+        category: esc(data.name),
+        question: esc(data.question_text),
+        choices: data.options.map(o => {
           const special = specials.includes(o.code ?? o.kind), health = ['leaf_color','pests','roots'].includes(data.code);
-          return `<div class="option-editor ${o.delete ? 'removed' : ''}" data-option="${o.id}">${o.delete ? `<p>${esc(o.label)} will be removed.</p><button type="button" class="outline restore">Undo</button>` : `${o.image_path && !o.remove_image ? `<img class="guide" src="${esc(asset(o.image_path))}" alt="${esc(o.label)}">` : ''}${field('label', 'Choice', o.label, 'text', 'required maxlength="190"')}${health ? (special ? `<p>${(o.code??o.kind)==='unknown'?'Not scored': 'Lowest regular score'}</p>` : field('points','Condition points',o.points,'number','required min="0" max="2" step="1"')) : ''}<label class="field"><span>Choice photo</span><input type="file" data-image="option_image_${o.id}" accept="image/jpeg,image/png,image/webp"><small>${images.has(`option_image_${o.id}`) ? esc(images.get(`option_image_${o.id}`).name) : 'Optional'}</small></label>${o.image_path ? `<label class="check"><input type="checkbox" name="remove_image" ${o.remove_image ? 'checked' : ''}>Remove photo</label>` : ''}<button type="button" class="link remove">Remove choice</button>`}</div>`;
-        }).join('')}</div>
-        <div class="actions"><button type="button" class="outline add" data-kind="standard">Add choice</button><button type="submit">Save changes</button></div>
-        ${specials.some(key=>(key!=='none_of_the_above'||data.selection_mode==='multiple')&&!data.options.some(o=>!o.delete&&(o.code??o.kind)===key))?`<details class="special-choices"><summary>Restore a special choice</summary><div class="actions">${specials.filter(key=>(key!=='none_of_the_above'||data.selection_mode==='multiple')&&!data.options.some(o=>!o.delete&&(o.code??o.kind)===key)).map(key=>`<button type="button" class="outline add" data-kind="${key}">Add ${labels[key]}</button>`).join('')}</div></details>`:''}</form>`;
+          return view('option', {
+            state: o.delete ? 'removed' : '',
+            id: o.id,
+            editor: o.delete ? `<p>${esc(o.label)} will be removed.</p><button type="button" class="outline restore">Undo</button>` : view('option-fields', {
+              photo: o.image_path && !o.remove_image ? `<img class="guide" src="${esc(asset(o.image_path))}" alt="${esc(o.label)}">` : '',
+              label: esc(o.label),
+              points: health ? (special ? `<p>${(o.code??o.kind)==='unknown'?'Not scored': 'Lowest regular score'}</p>` : field('points','Condition points',o.points,'number','required min="0" max="2" step="1"')) : '',
+              id: o.id,
+              filename: images.has(`option_image_${o.id}`) ? esc(images.get(`option_image_${o.id}`).name) : 'Optional',
+              remove: o.image_path ? `<label class="check"><input type="checkbox" name="remove_image" ${o.remove_image ? 'checked' : ''}>Remove photo</label>` : ''
+            })
+          });
+        }).join(''),
+        restore: specials.some(key=>(key!=='none_of_the_above'||data.selection_mode==='multiple')&&!data.options.some(o=>!o.delete&&(o.code??o.kind)===key))?view('restore-choices', {
+          buttons: specials.filter(key=>(key!=='none_of_the_above'||data.selection_mode==='multiple')&&!data.options.some(o=>!o.delete&&(o.code??o.kind)===key)).map(key=>`<button type="button" class="outline add" data-kind="${key}">Add ${labels[key]}</button>`).join('')
+        }):''
+      });
       choiceOrder(wrapper.querySelector('.choice-grid'),'.option-editor');
       wrapper.querySelectorAll('[data-image]').forEach(input => input.onchange = () => {
         const file = input.files[0];
@@ -145,7 +163,16 @@ export async function adminPage(node, page, query = {}) {
   const data = await api(`${page}.php`, {query});
   if (!node.isConnected) return;
   if (page === 'audit') {
-    node.innerHTML = `${head('Audit log', 'Account, checklist, and report changes.')}<div class="card table-wrap"><table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Record</th></tr></thead><tbody>${data.items.map(r => `<tr><td>${esc(r.created_at)}</td><td>${esc(r.actor_name ?? r.user_id ?? 'System')}</td><td>${esc(r.action)}</td><td>${esc(r.entity_type)} #${esc(r.entity_id)}</td></tr>`).join('')}</tbody></table></div>${pager(data, 'audit')}`;
+    node.innerHTML = view('audit', {
+      rows: data.items.map(r => view('event', {
+        date: esc(r.created_at),
+        actor: esc(r.actor_name ?? r.user_id ?? 'System'),
+        action: esc(r.action),
+        entity: esc(r.entity_type),
+        id: esc(r.entity_id)
+      })).join(''),
+      pager: pager(data, 'audit')
+    });
     node.querySelector('.table-wrap').classList.add('audit-log-table');
     node.querySelector('.table-wrap').insertAdjacentHTML('beforebegin', listFilters(query, [['entity_type','Record',[['','All records'],['user','Accounts'],['report','Reports'],['criteria','Checklist'],['species','Species'],['badge','Badges']]]], 'Name, action, or record number'));
     node.insertAdjacentHTML('beforeend', !data.items.length ? '<p class="empty">No audit records match.</p>' : '');

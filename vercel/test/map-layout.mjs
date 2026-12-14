@@ -1,3 +1,4 @@
+import {phpViews} from '../../supabase/scripts/php-views.js';
 // Browser regression for Leaflet labels. JSDOM cannot measure CSS shrink-to-fit.
 // Run: node vercel/test/map-layout.mjs (CHROME_PATH may override Chrome's location).
 import assert from 'node:assert/strict';
@@ -32,7 +33,7 @@ await writeFile(path.join(out,'scoped.css'),tree.toString());
 const server=createServer(async(req,res)=>{try{
   const url=new URL(req.url,'http://local'),file=url.pathname.slice(1);
   if(file==='clusters'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({ok:true,clusters:[site]}));return;}
-  if(!file){res.setHeader('Content-Type','text/html');res.end(`<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/leaflet.css"><link rel="stylesheet" href="/${url.searchParams.has('standalone')?'fixture':'scoped'}.css"><body><main style="max-width:1000px;margin:20px auto;padding:0 16px"><div class="cloud-panel"><div id="page"></div><div id="toast" hidden></div></div></main><script type="module" src="/fixture.js"></script></body></html>`);return;}
+  if(!file){res.setHeader('Content-Type','text/html');res.end(`<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/leaflet.css"><link rel="stylesheet" href="/${url.searchParams.has('standalone')?'fixture':'scoped'}.css"><body><main style="max-width:1000px;margin:20px auto;padding:0 16px"><div class="cloud-panel"><div id="page"></div><div id="toast" hidden></div></div></main>${phpViews()}<script type="module" src="/fixture.js"></script></body></html>`);return;}
   if(!/^[\w.-]+$/.test(file))throw Error('Invalid path');
   res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'image/png');
   const sources={'app.css':'public/assets/css/app.css','maps.js':'public/assets/js/maps.js','leaflet.css':'supabase/node_modules/leaflet/dist/leaflet.css'};

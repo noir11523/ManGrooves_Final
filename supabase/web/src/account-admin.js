@@ -1,6 +1,7 @@
+import {view} from './view.js';
 import {bindPhotoPreview} from './photo-preview.js';
 import {api,friendly} from './client.js';
-import {$,$$,esc,errorBox,field,formValues,showError,toast,confirm,privatePhoto,download} from './ui.js';
+import {$,$$,esc,formValues,showError,toast,confirm,privatePhoto,download} from './ui.js';
 import {listFilters,bindListFilters,filterLocalList,matchesSearch} from './list-filters.js';
 
 const applicationEmailLabel=status=>({sent:'Email sent',sending:'Sending email…'}[status]??'Email not sent');
@@ -11,11 +12,32 @@ const applicationDate=value=>{
 };
 export async function expertApplicationsPage(node,query={}){
   const {items}=await api('expert-applications.php',{query:query.uid?{uid:query.uid}:{}});if(!node.isConnected)return;
-  node.innerHTML=`<section class="expert-applications-page"><div class="page-head"><div><h1>${query.uid?'Expert application':'Expert applications'}</h1><p class="muted">Review credentials and send your decision to the applicant.</p></div><a class="button outline" href="#users">Back to users</a></div><div class="list application-list">${items.map(a=>{
-    const pending=a.status==='pending',status=pending?'Pending review':a.status==='rejected'?'Declined':'Approved';
-    const sending=a.email_status==='sending'&&Date.now()-Date.parse(a.email_attempted_at)<120000;
-    return `<article class="card application-card" data-uid="${esc(a.uid)}"><header class="application-heading"><h2>${esc(a.full_name)}</h2><span class="pill ${pending?'pending':a.status==='rejected'?'rejected':'verified'}">${status}</span></header><p class="application-email">${esc(a.email)}</p>${a.id_code?`<dl class="application-credentials"><dt>Expert ID</dt><dd class="id-code">${esc(a.id_code)}</dd></dl>`:''}${a.has_id_photo?`<button type="button" class="outline id-photo" data-uid="${esc(a.uid)}" aria-expanded="false">View ID photo</button><img hidden class="guide" alt="Applicant's private ID">`:''}${pending?`${a.created_at?`<small class="muted application-submitted">Submitted ${esc(applicationDate(a.created_at))}</small>`:''}<form class="application">${errorBox}<label class="field"><span>Message to applicant</span><textarea name="note" maxlength="1000" rows="3" placeholder="Add a short note about your decision"></textarea><small>Required to decline. Included in the decision email.</small></label><div class="actions"><button name="action" value="approve">Approve expert</button><button class="outline" name="action" value="reject">Decline</button></div></form>`:`${a.note?`<section class="application-note"><h3>${a.status==='rejected'?'Decline reason':'Message to applicant'}</h3><p>${esc(a.note)}</p></section>`:''}${a.reviewer_name||a.reviewed_at?`<p class="application-reviewer muted">${a.reviewer_name?`Reviewed by ${esc(a.reviewer_name)}`:'Reviewed'}${a.reviewed_at?` · ${esc(applicationDate(a.reviewed_at))}`:''}</p>`:''}<div class="application-mail" data-state="${a.email_status==='sent'?'sent':a.email_status==='sending'?'sending':'unsent'}"><small role="status" title="${a.email_status==='sent'?'Check the registered inbox or Spam folder.':'Your decision and note are saved.'}">${applicationEmailLabel(a.email_status)}</small>${a.email_status!=='sent'?`<button type="button" class="outline retry-email" ${sending?'disabled':''}>${a.email_status?'Retry email':'Send email'}</button>`:''}</div>`}</article>`;
-  }).join('')}</div><p class="empty filter-empty" hidden>No applications match your search.</p></section>`;
+  node.innerHTML=view('applications', {
+    heading: query.uid?'Expert application':'Expert applications',
+    applications: items.map(a=>{
+      const pending=a.status==='pending',status=pending?'Pending review':a.status==='rejected'?'Declined':'Approved';
+      const sending=a.email_status==='sending'&&Date.now()-Date.parse(a.email_attempted_at)<120000;
+      return view('application', {
+        uid: esc(a.uid),
+        name: esc(a.full_name),
+        state: pending?'pending':a.status==='rejected'?'rejected':'verified',
+        status,
+        email: esc(a.email),
+        credentials: a.id_code?`<dl class="application-credentials"><dt>Expert ID</dt><dd class="id-code">${esc(a.id_code)}</dd></dl>`:'',
+        photo: a.has_id_photo?`<button type="button" class="outline id-photo" data-uid="${esc(a.uid)}" aria-expanded="false">View ID photo</button><img hidden class="guide" alt="Applicant's private ID">`:'',
+        decision: pending?view('application-review', {
+          submitted: a.created_at?`<small class="muted application-submitted">Submitted ${esc(applicationDate(a.created_at))}</small>`:''
+        }):view('application-result', {
+          note: a.note?`<section class="application-note"><h3>${a.status==='rejected'?'Decline reason':'Message to applicant'}</h3><p>${esc(a.note)}</p></section>`:'',
+          reviewer: a.reviewer_name||a.reviewed_at?`<p class="application-reviewer muted">${a.reviewer_name?`Reviewed by ${esc(a.reviewer_name)}`:'Reviewed'}${a.reviewed_at?` · ${esc(applicationDate(a.reviewed_at))}`:''}</p>`:'',
+          state: a.email_status==='sent'?'sent':a.email_status==='sending'?'sending':'unsent',
+          title: a.email_status==='sent'?'Check the registered inbox or Spam folder.':'Your decision and note are saved.',
+          status: applicationEmailLabel(a.email_status),
+          retry: a.email_status!=='sent'?`<button type="button" class="outline retry-email" ${sending?'disabled':''}>${a.email_status?'Retry email':'Send email'}</button>`:''
+        })
+      });
+    }).join('')
+  });
   node.querySelector('.list').insertAdjacentHTML('beforebegin',listFilters(query,[['status','Status',[['','All applications'],['pending','Pending'],['approved','Approved'],['rejected','Declined']]]],'Applicant name or email'));
   node.querySelector('.list-filters [type=submit]').textContent='Filter';
   if(query.uid){node.querySelector('.list-filters').hidden=true;node.querySelector('.page-head').insertAdjacentHTML('afterend','<p><a href="#expert-applications">View all applications</a></p>');}
@@ -46,7 +68,15 @@ export async function expertApplicationsPage(node,query={}){
 }
 export async function certificateSettingsPage(node){
   const {settings}=await api('certificate-settings.php');if(!node.isConnected)return;
-  node.innerHTML=`<div class="page-head"><div><h1>Certificates</h1><p class="muted">Set the name shown on earned certificates.</p></div><a class="button outline" href="#badge-settings">Back to badges</a></div><div class="signer-grid"><form id="certificate-settings" class="card">${errorBox}${field('signer_name','Signer name',settings.signer_name,'text','required maxlength="100"')}${field('signer_title','Position or title',settings.signer_title,'text','required maxlength="100"')}<details><summary>Signature image (optional)</summary><label class="field"><span>PNG or JPG · up to 5 MB</span><input type="file" name="signature" accept="image/png,image/jpeg"></label>${settings.has_signature?'<label class="check"><input type="checkbox" name="remove_signature" value="1">Remove saved signature image</label>':''}<small>A typed name works without an image.</small></details><div class="actions"><button type="submit">Save signer</button><button type="button" class="outline" id="preview-certificate" ${settings.signer_name&&settings.signer_title?'':'disabled'}>Preview PDF</button></div><small id="signer-status" role="status">${settings.signer_name?'Current saved signer is ready.':'Add a name and title to enable certificates.'}</small></form><section class="card signer-preview" aria-label="Signer preview"><p class="eyebrow">Certificate preview</p><h2>ManGROOVES</h2><p>Certificate of recognition</p><strong class="sample-recipient">Coastal Guardian</strong><div class="signature-sample"><img id="signature-preview" alt="Approved signature" ${settings.has_signature?'':'hidden'}><span id="typed-signature" ${settings.has_signature?'hidden':''}>Signed by</span></div><strong id="signer-preview-name"></strong><span id="signer-preview-title"></span><small>Example layout · Save before previewing the PDF.</small></section></div>`;
+  node.innerHTML=view('certificate', {
+    name: esc(settings.signer_name),
+    title: esc(settings.signer_title),
+    remove: settings.has_signature?'<label class="check"><input type="checkbox" name="remove_signature" value="1">Remove saved signature image</label>':'',
+    enabled: settings.signer_name&&settings.signer_title?'':'disabled',
+    status: settings.signer_name?'Current saved signer is ready.':'Add a name and title to enable certificates.',
+    image: settings.has_signature?'':'hidden',
+    typed: settings.has_signature?'hidden':''
+  });
   const form=node.querySelector('#certificate-settings'),preview=node.querySelector('#signature-preview');
   let localImage;
   if(settings.has_signature)void privatePhoto(preview,'certificate-settings.php?signature=1');
