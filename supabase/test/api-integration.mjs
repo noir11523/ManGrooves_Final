@@ -460,7 +460,8 @@ try {
   pass('imported badge certificates receive a stable unguessable QR code on download without changing the earned award');
   const photoUser=await account(910,'guardian'),secondUser=await account(911,'guardian');
   const versions=Object.fromEntries((await request('report-form.php',photoUser)).criteria.map(c=>[c.id,c.version]));
-  const views=await submission(photoUser,{photo_views:'2',checklist_versions:versions,submission_token:'original-photo-visit'});
+  const notes='Field audit — waves & roots';
+  const views=await submission(photoUser,{photo_views:'2',checklist_versions:versions,submission_token:'original-photo-visit',guardian_remarks:notes});
   const photoState=async()=>({images:images.size,...Object.fromEntries(await Promise.all(['reports','photo_claims','clusters','notifications','audit_logs'].map(async name=>[name,JSON.stringify((await db.collection(name).get()).docs.map(d=>d.data()))])))});
   const beforePhotoCheck=await photoState();
   for(const filename of ['blur.jpg','out-of-focus.jpg','dark.jpg','bright.jpg','low-contrast.jpg','low-resolution.jpg']) {
@@ -489,7 +490,53 @@ try {
   pass('photo selection checks are authenticated, validate content, and never create reports, storage files or notifications');
   await request('submit-report.php',photoUser,views.body,422);
   views.body.set('closeup_photo',new Blob([fixture],{type:'image/jpeg'}),'closeup.jpg');
+  // Simulate failures on either side of the report commit in the local fixture.
+  const originalRpc=db.rpc;
+  let failedSequence=false, lostReply=false;
+  try {
+    db.rpc=async function(name,args) {
+      if(name==='app_commit' && args.p_writes.some(w=>w.collection==='meta' && w.id==='sequence')){
+        failedSequence=true;
+        throw new Error('Test sequence unavailable');
+      }
+      return originalRpc.call(this,name,args);
+    };
+    await request('submit-report.php',photoUser,views.body,500);
+    assert.ok(failedSequence);
+    assert.equal(images.size,beforePhotoCheck.images,'ID allocation failure left report uploads behind');
+    db.rpc=async function(name,args) {
+      const result=await originalRpc.call(this,name,args);
+      if(name==='app_commit' && args.p_writes.some(w=>w.collection==='reports' && w.mode==='create')){
+        lostReply=true;
+        throw new Error('Test commit acknowledgement lost');
+      }
+      return result;
+    };
+    await request('submit-report.php',photoUser,views.body,500);
+    assert.ok(lostReply);
+    assert.equal(images.size,beforePhotoCheck.images+2,'Lost reply removed committed evidence');
+  } finally { db.rpc=originalRpc; }
   const two=await request('submit-report.php',photoUser,views.body,201);
+  const recovered=(await db.collection('reports').doc(two.report.report_id).get()).data();
+  assert.ok(images.has(recovered.photo_path) && images.has(recovered.closeup_photo_path));
+  pass('failed ID allocation cleans uploads and lost commit acknowledgement preserves both photos on retry');
+  const persisted=await pg.query(`select extensions->>'guardian_remarks' as notes, user_id, latitude, longitude,
+    observed_alive_count, health_score, photo_path, closeup_photo_path, observation_snapshots
+    from mangrooves.reports where id=$1`,[two.report.report_id]);
+  assert.equal(persisted.rows.length,1);
+  const visit=persisted.rows[0];
+  assert.equal(visit.notes,notes);
+  assert.deepEqual([visit.user_id,visit.latitude,visit.longitude,visit.observed_alive_count,visit.health_score].map(Number),[photoUser.id,10.268,123.873,10,6]);
+  assert.equal(visit.photo_path,recovered.photo_path);
+  assert.equal(visit.closeup_photo_path,recovered.closeup_photo_path);
+  assert.deepEqual(visit.observation_snapshots,recovered.observation_snapshots);
+  const reopened={token:(await signIn(photoUser.email)).idToken};
+  for(const reader of [reopened,expert,admin]){
+    const detail=(await request(`report.php?id=${two.report.report_id}`,reader)).report;
+    assert.equal(detail.guardian_remarks,notes);
+    assert.equal(detail.health_score,visit.health_score);
+  }
+  pass('typed report fields, notes and evidence survive retry and are readable in a new session and by reviewers');
   const afterSubmission=await photoState();
   const reusedPhoto=await photoCheck(photoUser,[views.bytes,fixture],'different-visit',409);
   assert.equal(reusedPhoto.code,'photo_already_submitted');assert.deepEqual(reusedPhoto.photo_indices,[0,1]);
@@ -609,6 +656,7 @@ try {
   await db.collection('reports').doc(String(supportingReport.id)).update({health_score:null,suggested_health:'Unknown'});
   const historical=(await request(`report.php?id=${supportingReport.id}`,expert)).report;
   assert.equal(historical.health_score,null);assert.equal(historical.suggested_health,'Unknown');assert.equal(historical.can_confirm_suggestions,false);
+  assert.equal(historical.condition_score_summary.condition,historical.suggested_health);
   pass('supporting uncertainty preserves the six-point total; historical Unknown still requires correction; missing species blocks confirmation');
 
   const deletionTarget=await account(9101,'guardian');

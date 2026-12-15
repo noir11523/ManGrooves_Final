@@ -443,7 +443,7 @@ Future<void> tap(
           .any((element) => (element.widget as FilledButton).onPressed == null);
       final checking =
           (find.text('Preparing photos...').evaluate().isNotEmpty ||
-              find.text('Checking photos…').evaluate().isNotEmpty) &&
+              find.text('Checking photos...').evaluate().isNotEmpty) &&
           find.byType(AlertDialog).evaluate().isEmpty;
       waiting =
           picking ||

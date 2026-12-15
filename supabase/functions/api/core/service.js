@@ -153,6 +153,7 @@ export class Service extends Store {
     const score = conditionSummary(report.observation_snapshots ?? []);
     // Stored suggestion and total remain the record of the submitted assessment.
     score.score = Object.hasOwn(report,'health_score') ? report.health_score : score.score;
+    score.condition = report.suggested_health ?? score.condition;
     const definitions=await this.criteria(), catalog=await traitCatalog(this,{criteria:definitions});
     const ordered=orderedObservations(report,catalog,definitions);
     const suggestedSpecies = report.suggested_species_id ? await this.get('species',report.suggested_species_id) : null;
@@ -270,10 +271,12 @@ export class Service extends Store {
     try { if(closeupPhoto) closeupUpload=await saveImage(this.bucket,closeupPhoto,`reports/${user.id}`);
       for(const photo of extraPhotos) extraUploads.push(await saveImage(this.bucket,photo,`reports/${user.id}`)); }
     catch(error){await Promise.all([upload.path,closeupUpload?.path,...extraUploads.map(p=>p.path)].filter(Boolean).map(path=>this.bucket.file(path).delete().catch(()=>{})));throw error;}
-    const ids = await this.ids(4), [id, clusterId, noticeId] = ids;
-    let stored = false;
+    let commitPending = false;
+    const discardUploads = () => Promise.all([upload.path,closeupUpload?.path,...extraUploads.map(p=>p.path)].filter(Boolean).map(path=>this.bucket.file(path).delete().catch(()=>{})));
     try {
+      const [id, clusterId, noticeId] = await this.ids(4);
       const result = await this.db.runTransaction(async tx => {
+        commitPending = false; // A retry follows a confirmed rollback.
         const actor = await tx.get(this.ref('users', user.uid)); requireRole(actor.data(), 'guardian', 'expert');
         const coverage = (await tx.get(this.ref('meta',monitoringSiteCoverageId))).data();
         if(!isMonitoringSiteAllowed(barangay,coverage)) throw new AppError('Monitoring-site coverage changed. Choose an allowed location.',409);
@@ -339,13 +342,18 @@ export class Service extends Store {
         if(cluster.id===clusterId) tx.set(this.ref('clusters',cluster.id),cluster);
         this.notification(tx, noticeId, user.id, 'report_submitted', 'Report submitted', 'An expert will review your report.', id);
         this.audit(tx, user, 'report.submitted', 'report', id, {status: report.status});
+        commitPending = true;
         return {report_id: id, report_code: report.report_code, status: report.status, cluster_id: report.cluster_id, new_badges: [], created: true};
       });
-      stored = !!result.created;
-      if (!stored) await Promise.all([upload.path,closeupUpload?.path,...extraUploads.map(p=>p.path)].filter(Boolean).map(path=>this.bucket.file(path).delete().catch(()=>{})));
+      if (!result.created) await discardUploads();
       delete result.created;
       return {result, message: 'Report submitted for review.'};
-    } catch (error) { if (!stored) await Promise.all([upload.path,closeupUpload?.path,...extraUploads.map(p=>p.path)].filter(Boolean).map(path=>this.bucket.file(path).delete().catch(()=>{}))); throw error; }
+    } catch (error) {
+      // A lost RPC response can follow a successful commit. Only discard files
+      // before a write or on a confirmed constraint/transaction rollback.
+      if (!commitPending || /^(PT409|23[A-Z0-9]{3}|40001|40P01)$/.test(error.code)) await discardUploads();
+      throw error;
+    }
   }
   repeatedSubmission(claim, digest, token = '') {
     if (claim.digest !== digest || (token && token !== claim.submission_token)) throw photoError('photo_already_submitted',[0]);
