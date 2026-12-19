@@ -211,6 +211,12 @@ test('observation choices select in one tap without a guide or enlarge control',
   assert.ok(Object.values(ui.reportDraft.observations).some(ids=>ids.includes(Number(input.value))));
   choice.querySelector('.choice-picture').click();assert.ok($('.observation-preview').open);
   assert.equal($('.observation-preview h2').textContent,choice.querySelector('span').textContent);
+  const selected=choice.querySelector('input').checked;
+  $('.observation-preview [aria-label="Zoom in"]').click();
+  assert.match($('.viewer-frame img').style.transform,/scale\(1\.4\)/);
+  $('.observation-preview .viewer-tools').querySelectorAll('button')[3].click();
+  assert.match($('.viewer-frame img').style.transform,/scale\(1\)/);
+  assert.equal(choice.querySelector('input').checked,selected);
   $('.observation-preview').close();assert.equal($('.observation-preview'),null);
   const animal=$('[name=obs_bio_indicators]');const none=$('[name=obs_negative_signs][data-code=no_animals]');
   none.checked=true;change(none);animal.checked=true;change(animal);assert.equal(none.checked,false);

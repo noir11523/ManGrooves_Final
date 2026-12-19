@@ -1,3 +1,4 @@
+import {bindPhotoPreview} from './photo-preview.js';
 import {view} from './view.js';
 import {loadTheme,themeSettings} from './themes.js';
 import {conditionScore} from './condition-summary.js';
@@ -135,6 +136,7 @@ async function reportPage(node, id, reviewMode = false) {
   for (const [index,path] of (r.extra_photo_urls??[]).entries()) {
     const img=document.createElement('img');img.className='preview-photo';img.alt=`Additional photo ${index+1}`;$('#report-photo').parentElement.append(img);privatePhoto(img,path);
   }
+  for(const img of node.querySelectorAll('.report-overview .preview-photo'))bindPhotoPreview(img,'Enlarge '+img.alt);
   if(r.needs_follow_up || r.follow_up_state) node.insertAdjacentHTML('beforeend',view('followup', {
     state: esc(r.follow_up_state||'Follow-up needed'),
     instruction: esc(r.expert_feedback?'See Feedback for instructions for your next visit.':'Please add a new observation from your next visit.'),

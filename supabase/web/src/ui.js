@@ -111,6 +111,11 @@ export function map(container, items, {onClick, timelineMode = 'health', onTileE
   const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', maxZoom: 19});
   if (onTileError) tiles.on('tileerror', onTileError);
   tiles.addTo(canvas);
+  if(typeof ResizeObserver!=='undefined'){
+    const observer=new ResizeObserver(()=>canvas.invalidateSize({animate:false,debounceMoveend:true}));
+    observer.observe(canvas.getContainer());
+    canvas.once('unload',()=>observer.disconnect());
+  }
   mapMarkers(canvas, items, {timelineMode,canOpenTimeline});
   if (onClick) canvas.on('click', onClick);
   return canvas;

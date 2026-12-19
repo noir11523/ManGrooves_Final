@@ -1,5 +1,5 @@
 import {view} from './view.js';
-import {bindPhotoPreview} from './photo-preview.js';
+import {bindPhotoPreview,enlargePhoto} from './photo-preview.js';
 import {prepareReportPhoto} from './photo-quality.js';
 import {namedAddress,addressReady,resolvedAddress,addressPoint} from './report-address.js';
 import {resolveAnimalChoices} from './observation-selection.js';
@@ -710,8 +710,8 @@ export async function reportWizard(node, query, user = null) {
     };
     showObservationCategory=showCategory;
     showCategory(draft.category);
-    for(const choice of body.querySelectorAll('.choice')) {
-      const control=choice.querySelector('input');control.id='choice-'+control.name+'-'+[...body.querySelectorAll('.choice')].indexOf(choice);choice.htmlFor=control.id;
+    for(const [index,choice] of body.querySelectorAll('.choice').entries()) {
+      const control=choice.querySelector('input');control.id='choice-'+control.name+'-'+index;choice.htmlFor=control.id;
       control.setAttribute('aria-label',choice.querySelector('span').textContent);
       control.addEventListener('click',()=>{
         const wasSelected=control.name.startsWith('obs_')
@@ -729,14 +729,7 @@ export async function reportWizard(node, query, user = null) {
       picture.addEventListener('error',()=>{preview.replaceWith(Object.assign(document.createElement('small'),{textContent:'Photo unavailable. You can still select this answer.'}));});
       preview.onclick=event=>{
         event.preventDefault();event.stopPropagation();
-        const dialog=document.createElement('dialog');dialog.className='observation-preview';
-        const title=document.createElement('h2');title.textContent=choice.querySelector('span').textContent;
-        const image=picture.cloneNode();image.alt=title.textContent;
-        const close=document.createElement('button');close.type='button';close.className='outline';close.textContent='Close';close.onclick=()=>dialog.close();
-        const use=document.createElement('button');use.type='button';use.textContent=control.checked?'Deselect':'Select';
-        use.onclick=()=>{const input=choice.querySelector('input');input.checked=!input.checked;input.dispatchEvent(new Event('change',{bubbles:true}));dialog.close();};
-        const actions=document.createElement('div');actions.className='actions';actions.append(close,use);
-        title.id='observation-preview-label';dialog.setAttribute('aria-labelledby',title.id);dialog.append(image,title);dialog.append(actions);body.append(dialog);dialog.addEventListener('close',()=>{dialog.remove();preview.focus();},{once:true});dialog.showModal();
+        enlargePhoto(picture,preview);
       };
     }
     for (const c of data.criteria) {
@@ -770,6 +763,7 @@ export async function reportWizard(node, query, user = null) {
     if(draft.closeupPhoto){if(closeupUrl)URL.revokeObjectURL(closeupUrl);closeupUrl=URL.createObjectURL(draft.closeupPhoto);$('#summary-closeup').src=closeupUrl;}
     extraUrls.forEach(URL.revokeObjectURL);extraUrls=draft.extraPhotos.map(p=>URL.createObjectURL(p));
     $('#summary-photo').closest('.review-photos').insertAdjacentHTML('beforeend',extraUrls.map((url,i)=>`<figure><img class="inline-photo" src="${url}" alt="Additional photo ${i+1}"><figcaption>Additional photo ${i+1}</figcaption></figure>`).join(''));
+    $$('.review-photos img').forEach(img=>bindPhotoPreview(img,'Enlarge '+img.alt));
     $$('.edit').forEach(button => button.onclick = () => { draft.step = Number(button.dataset.step); render().catch(e => toast(friendly(e))); });
     // The confirmation checkbox does not invalidate an already checked preview.
     $('#field-confirm').addEventListener('change', event => event.stopPropagation());

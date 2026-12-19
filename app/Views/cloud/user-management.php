@@ -18,7 +18,7 @@ $passwordField = static function (string $prefix, string $name, string $label, b
 
 <?php if ($for('login')): ?>
 <template data-mg-view="sign-in"><a class="auth-back" href="#home"><span aria-hidden="true">←</span> Back to home</a>
-    <header class="signin-heading"><span class="signin-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4C10 2 3 6 5 14c2 7 14 7 15-10Z"/><path d="M4 21 15 10M9 16l-1-5M12 13h5"/></svg></span><h1>Sign in</h1><p>Welcome back to ManGROOVES.</p></header>
+    <header class="signin-heading"><img class="signin-mark" width="54" height="54" src="/assets/img/badges/app-icon.svg" alt=""><h1>Sign in</h1><p>Welcome back to ManGROOVES.</p></header>
     <form id="login"><div class="error" role="alert"></div><label class="field"><span>Email</span><input name="email" type="email" value="" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="you@example.com"></label><?php $passwordField('login', 'password', 'Password', true); ?>
 
     <div class="signin-help"><a href="#forgot-password">Forgot password?</a></div>
