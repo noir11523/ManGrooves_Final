@@ -1,8 +1,9 @@
 const csrf = () => document.querySelector('meta[name=csrf-token]').content;
 async function responseData(response, blob = false) {
   if(blob && response.ok) return response.blob();
+  if(response.status===413)throw Object.assign(new Error('Upload too large. Use smaller files.'),{status:413});
   let result;
-  try {result=await response.json();} catch {throw new Error('Could not connect. Please try again.');}
+  try {result=await response.json();} catch {throw Object.assign(new Error('Could not connect. Please try again.'),{status:response.status});}
   if(!response.ok || !result.ok) throw Object.assign(new Error(result.message??'Could not complete this request.'),{status:response.status,code:result.code,photo_indices:result.photo_indices});
   if(result.csrf) document.querySelector('meta[name=csrf-token]').content=result.csrf;
   return result;
@@ -59,5 +60,5 @@ async function performApi(path,{body,query,anonymous=false,blob=false,token}={})
 export async function login(email,password){const result=await session({action:'login',email,password});location.assign('/dashboard.php');return result;}
 export async function logout(){await session({action:'logout'});location.assign('/login.php');}
 export async function changePassword(current,next,confirmation){const result=await session({action:'password',current,next,confirmation});location.assign('/login.php');return result;}
-export function friendly(error){return error instanceof TypeError?'Check your connection and try again.':error?.message??'Could not complete the request.';}
+export function friendly(error){return error.name==='TimeoutError'?'Connection timed out. Please try again.':error instanceof TypeError?'Check your connection and try again.':error?.message??'Could not complete the request.';}
 export async function initialize(){ /* PHP validates the account before rendering. */ }

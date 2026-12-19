@@ -311,26 +311,57 @@ class SupabaseApiClient extends ApiClient {
     return _multipart(request);
   }
 
+  // One draft only. The complete set is always checked again on Continue
+  // and on submission, including files recovered after a restart.
+  final _fingerprints = <String, String>{};
+  String? _photoDraft;
+
   @override
   Future<void> checkReportPhotos(
     List<String> paths,
     String submissionToken, {
     int? candidateIndex,
   }) async {
+    if (_photoDraft != submissionToken) {
+      _fingerprints.clear();
+      _photoDraft = submissionToken;
+    }
+    _fingerprints.removeWhere((path, _) => !paths.contains(path));
+    final others = paths.asMap().entries.where((e) => e.key != candidateIndex);
+    final single = candidateIndex != null &&
+        others.every((e) => _fingerprints.containsKey(e.value));
+    final selected = single ? [paths[candidateIndex]] : paths;
     final request = http.MultipartRequest(
       'POST',
       resolve('check-report-photos.php'),
     );
     request.fields['payload'] = jsonEncode({
       'submission_token': submissionToken,
-      'candidate_index': ?candidateIndex,
+      'candidate_index': ?(single ? 0 : candidateIndex),
     });
-    for (var i = 0; i < paths.length; i++) {
+    for (var i = 0; i < selected.length; i++) {
       request.files.add(
-        await http.MultipartFile.fromPath('photo_$i', paths[i]),
+        await http.MultipartFile.fromPath('photo_$i', selected[i]),
       );
     }
-    await _multipart(request);
+    try {
+      final data = await _multipart(request);
+      final hash = data['candidate_hash'];
+      if (candidateIndex != null && hash is String && hash.length == 64) {
+        if (others.any((e) => _fingerprints[e.value] == hash)) {
+          throw ApiException(
+            'Photo already added. Choose another.',
+            code: 'photo_duplicate',
+            photoIndices: [candidateIndex],
+          );
+        }
+        _fingerprints[paths[candidateIndex]] = hash;
+      }
+    } on ApiException catch (e) {
+      if (!single) rethrow;
+      throw ApiException(e.message, code: e.code, statusCode: e.statusCode,
+          photoIndices: [candidateIndex]);
+    }
   }
 
   @override
@@ -460,6 +491,9 @@ class SupabaseApiClient extends ApiClient {
   }
 
   Map<String, dynamic> _decode(http.Response response) {
+    if (response.statusCode == 413) {
+      throw const ApiException('Upload too large. Use smaller files.', statusCode: 413);
+    }
     Map<String, dynamic> data;
     try {
       data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);

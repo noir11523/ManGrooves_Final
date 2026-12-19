@@ -55,7 +55,16 @@ function jpeg(bytes) {
   }
   return {bytes:Buffer.concat(chunks),width,height,extension:'jpg',contentType:'image/jpeg'};
 }
-function crc32(bytes) { let crc=0xffffffff; for(const b of bytes) { crc^=b; for(let k=0;k<8;k++) crc=crc>>>1^(crc&1?0xedb88320:0); } return (crc^0xffffffff)>>>0; }
+// PNG chunk integrity. Reuse the polynomial table across preflight and save.
+const crcTable = Uint32Array.from({length:256}, (_,value) => {
+  for(let bit=0;bit<8;bit++) value=(value>>>1)^((value&1)?0xedb88320:0);
+  return value;
+});
+function crc32(bytes) {
+  let crc=0xffffffff;
+  for(const b of bytes) crc=(crc>>>8)^crcTable[(crc^b)&255];
+  return (crc^0xffffffff)>>>0;
+}
 function png(bytes) {
   const chunks=[bytes.subarray(0,8)]; let offset=8,header=false,image=false,ended=false,width=0,height=0;
   while(offset+12<=bytes.length) {

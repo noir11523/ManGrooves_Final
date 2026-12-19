@@ -9,7 +9,8 @@ export async function readInput(req) {
     const fields = {}, files = {}, pending = [];
     let failed = false, oversized = false, totalBytes = 0;
     const fail = () => { failed = true; };
-    const parser = Busboy({headers: req.headers, limits: {files: 31, fields: 150, fileSize: 5 * 1024 * 1024, fieldSize: 256 * 1024}});
+    // Busboy emits limit at equality. Permit exactly 5 MiB, reject the next byte.
+    const parser = Busboy({headers: req.headers, limits: {files: 31, fields: 150, fileSize: 5 * 1024 * 1024 + 1, fieldSize: 256 * 1024}});
     parser.on('file', (name, stream) => {
       if (Object.hasOwn(files, name)) fail();
       const chunks = [];

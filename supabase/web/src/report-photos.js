@@ -32,20 +32,54 @@ export async function validateReportPhotos(photos, candidate = null) {
   for (const [index,file] of photos.entries()) if(file) {try {await checkPhotoFile(file);} catch(error){error.photo_indices=[index];throw error;}}
 }
 
+// Hash prepared bytes, never the original camera file or a preview URL.
+export async function transferHashes(files) {
+  if(!globalThis.crypto?.subtle || files.some(f=>typeof f.arrayBuffer!=='function'))return undefined;
+  const hashes=[];
+  for(const file of files){
+    const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+    hashes.push(Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join(''));
+  }
+  return hashes;
+}
+
 export const isPhotoConflict = error => ['photo_duplicate','photo_already_submitted','photo_unclear'].includes(error?.code);
 export function photoConflictMessage(error) {
   if(error.code==='photo_duplicate')return 'Photo already added. Choose another.';
   if(error.code==='photo_already_submitted')return 'Photo already used. Choose a new one.';
   return error.message;
 }
+// Scope to immutable File instances. A restored draft or an older server
+// automatically falls back to the complete multipart comparison.
+const fingerprints = new WeakMap();
+export async function withUploadRetry(operation, retrying) {
+  try { return await operation(); }
+  catch(error) {
+    if (!(error instanceof TypeError || error.name==='TimeoutError' || [502,503,504].includes(error.status)) || globalThis.navigator?.onLine===false) throw error;
+    retrying?.();
+    await new Promise(resolve=>setTimeout(resolve,750));
+    return operation();
+  }
+}
 export async function checkReportPhotos(photos, request, submissionToken, candidate = null) {
   await validateReportPhotos(photos, candidate);
-  const selected = photos.map((photo,index)=>({photo,index})).filter(item=>item.photo);
-  if (!selected.length) return;
+  const all = photos.map((photo,index)=>({photo,index})).filter(item=>item.photo);
+  if (!all.length) return;
+  const others=all.filter(item=>item.index!==candidate);
+  const selected=candidate!==null && others.every(item=>fingerprints.has(item.photo))
+    ? all.filter(item=>item.index===candidate) : all;
+  const position=selected.findIndex(item=>item.index===candidate);
   const body = new FormData();
-  body.set('payload', JSON.stringify({submission_token:submissionToken,...(candidate === null ? {} : {candidate_index:selected.findIndex(item=>item.index===candidate)})}));
+  body.set('payload', JSON.stringify({submission_token:submissionToken,...(candidate === null ? {} : {candidate_index:position})}));
   selected.forEach((item,index)=>body.set(`photo_${index}`,item.photo));
-  try { await request('check-report-photos.php',{body}); }
+  try {
+    const result=await withUploadRetry(()=>request('check-report-photos.php',{body}));
+    const hash=result?.candidate_hash;
+    if(candidate!==null && /^[a-f0-9]{64}$/.test(hash)){
+      if(others.some(item=>fingerprints.get(item.photo)===hash))throw Object.assign(Error('Photo already added. Choose another.'),{code:'photo_duplicate',photo_indices:[position]});
+      fingerprints.set(photos[candidate],hash);
+    }
+  }
   catch (error) {
     if (isPhotoConflict(error)) error.photo_indices = (error.photo_indices ?? []).map(i=>selected[i]?.index).filter(i=>i!=null);
     throw error;

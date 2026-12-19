@@ -4,7 +4,7 @@ import {prepareReportPhoto} from './photo-quality.js';
 import {namedAddress,addressReady,resolvedAddress,addressPoint} from './report-address.js';
 import {resolveAnimalChoices} from './observation-selection.js';
 import {traitLabels,traitHeadings} from './trait-labels.js';
-import {validateReportPhotos,checkReportPhotos,isPhotoConflict,photoConflictMessage} from './report-photos.js';
+import {transferHashes,withUploadRetry,validateReportPhotos,checkReportPhotos,isPhotoConflict,photoConflictMessage} from './report-photos.js';
 import {capturePhoto} from './camera.js';
 import L from 'leaflet';
 import { api, apiUrl, friendly } from './client.js';
@@ -217,10 +217,11 @@ export async function reportWizard(node, query, user = null) {
       event.preventDefault(); const button = $('#next'); if (button.disabled||cancelling) return;
       const error = form.querySelector('.error'); error.textContent = ''; save(form);
       button.disabled = true;handlingForm=true;
+      const buttonText=button.textContent;
       try {
         await photoWork;
         if(detailsCoverageBlocked() || (draft.step>=1&&!coverageReady()))throw new Error(coverageMessage||'Choose a location inside the monitoring area.');
-        if (draft.step === 0 || draft.step === 3) await validateReportPhotos([draft.photo,draft.closeupPhoto,...draft.extraPhotos]);
+        if (draft.step === 3) await validateReportPhotos([draft.photo,draft.closeupPhoto,...draft.extraPhotos]);
         if (draft.step === 0 && (!draft.photo || !draft.closeupPhoto)) throw new Error('Add a site overview and a close-up photo from this visit.');
         if(draft.step===0 && draft.fields.count_unknown==='1' && !draft.fields.cluster_id && !(draft.fields.sitio_name||draft.fields.place_query)?.trim())throw new Error('Select a site or enter a barangay first.');
         if(draft.step===0 && !draft.fields.sitio_name)draft.fields.sitio_name=(draft.fields.place_query??'').trim();
@@ -239,10 +240,13 @@ export async function reportWizard(node, query, user = null) {
         if (draft.step < 3) { draft.step++; await render(); scrollToQuestion(); return; }
         if (!(await confirm('Submit this report?', 'Check your summary first. This sends your photo, location, and answers.'))) return;
         const body = new FormData();
-        body.set('payload', JSON.stringify({...draft.fields, observed_alive_count:draft.fields.count_unknown==='1'?'':draft.fields.observed_alive_count, observations: draft.observations, checklist_versions: draft.preview?.checklist_versions, field_confirmation: '1', photo_views:'2'}));
+        body.set('payload', JSON.stringify({...draft.fields, transfer_hashes:await transferHashes([draft.photo,draft.closeupPhoto,...draft.extraPhotos]), observed_alive_count:draft.fields.count_unknown==='1'?'':draft.fields.observed_alive_count, observations: draft.observations, checklist_versions: draft.preview?.checklist_versions, field_confirmation: '1', photo_views:'2'}));
         body.set('photo', draft.photo);body.set('closeup_photo',draft.closeupPhoto);draft.extraPhotos.forEach((photo,i)=>body.set(`extra_photo_${i}`,photo));
         await flush();
-        const result = await api('submit-report.php', {body});
+        button.textContent='Uploading photos…';
+        const send=()=>api('submit-report.php', {body});
+        const result = draft.fields.submission_token
+          ? await withUploadRetry(send,()=>{button.textContent='Retrying upload…';}) : await send();
         draft.reset(); await storage.clear();await clearPhotos(); toast(result.message); location.hash = `report/${result.report.report_id ?? result.report.id}`;
       } catch (e) {
         if (node.isConnected && !stopped) {
@@ -252,7 +256,7 @@ export async function reportWizard(node, query, user = null) {
           } else showError(error, friendly(e));
         }
       }
-      finally { button.disabled = false;handlingForm=false;updateAddressControls(); }
+      finally { if(button.textContent==='Uploading photos…'||button.textContent==='Retrying upload…')button.textContent=buttonText;button.disabled = false;handlingForm=false;updateAddressControls(); }
     };
   }
   const detailsPhotoMessage=error=>error?.code==='photo_already_submitted'
@@ -338,7 +342,8 @@ export async function reportWizard(node, query, user = null) {
         const failures=[];let added=0;
         // Commit each accepted candidate before checking the next. Retained
         // photos still participate in duplicate and combined-size checks.
-        for(const file of files){
+        for(const [index,file] of files.entries()){
+          if(files.length>1)$('#photo-status').textContent=`Checking photo ${index+1} of ${files.length}…`;
           if(stopped||draft.step!==0)return;
           try{
             if(draft.extraPhotos.length>=8)throw new Error('Add up to eight additional photos (10 total).');

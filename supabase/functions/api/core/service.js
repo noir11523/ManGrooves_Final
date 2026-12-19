@@ -2,7 +2,7 @@ import {orderedObservations} from './observation-order.js';
 import {isNamedSite} from './site-access.js';
 import {HEALTH_CODES, conditionSummary, canConfirmSuggestions} from './condition-score.js';
 import {traitCatalog,selectedCustomTraits} from './trait-catalog.js';
-import {photoError, reportPhotoHashes} from './report-photos.js';
+import {verifyTransfer,photoError, reportPhotoHashes} from './report-photos.js';
 import {withPhotoCredits, photoCredits} from './reference-photos.js';
 import {followUpAvailable, followUpState, observationHistory} from './follow-up.js';
 import {usableSite,visibleSite} from './site-access.js';
@@ -257,6 +257,7 @@ export class Service extends Store {
     if (!Array.isArray(extraPhotos) || extraPhotos.length > 8 || extraPhotos.some(p=>!Buffer.isBuffer(p))) throw new AppError('Add up to eight additional photos.');
     const photos = [photo,closeupPhoto,...extraPhotos].filter(Boolean);
     if (photos.reduce((n,p)=>n+p.length,0)>12*1024*1024) throw new AppError('Keep all photos together under 12 MB.');
+    verifyTransfer(photos,input.transfer_hashes);
     const hashes=reportPhotoHashes(photos);
     const submissionToken=text(input.submission_token??'', 'submission reference', 100, false);
     const closeupHash=closeupPhoto ? createHash('sha256').update(closeupPhoto).digest('hex') : null;

@@ -12,7 +12,8 @@ import 'photo_quality.dart';
 // a bounded bitmap; never upscale an inadequate original or distort its shape.
 Future<XFile> preparePhoto(XFile file) async {
   final c = await photoQualityConfig();
-  if (await file.length() > c['maxBytes']) {
+  final size = await file.length();
+  if (size > 2 * c['maxBytes']) {
     throw const ApiException(
       'Photo exceeds the 5 MB limit.',
       code: 'photo_unclear',
@@ -56,11 +57,19 @@ Future<XFile> preparePhoto(XFile file) async {
     final w = descriptor.width, h = descriptor.height;
     if (math.min(w, h) < c['minSide']) {
       throw ApiException(
-        'Photo resolution is too low. Use at least ${c['minSide']} pixels on the shorter side.',
+        'Photo is too small. Please use a photo with at least ${c['minSide']} pixels on its shorter side.',
         code: 'photo_unclear',
       );
     }
-    if (w * h <= c['maxPixels']) return file;
+    if (w * h <= c['maxPixels']) {
+      if (size > c['maxBytes']) {
+        throw const ApiException(
+          'Photo exceeds the 5 MB limit.',
+          code: 'photo_unclear',
+        );
+      }
+      return file;
+    }
     if (w * h > 64000000) {
       throw const ApiException(
         'Photo is too large to process. Please resize it and try again.',

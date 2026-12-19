@@ -10,6 +10,17 @@ export function photoError(code, indices = []) {
   return Object.assign(new AppError(message, code === 'photo_duplicate' ? 422 : 409), {code, photo_indices: indices});
 }
 
+// Old clients omit the optional transport digest. All clients still go
+// through the mandatory normalized duplicate and image checks below.
+export function verifyTransfer(photos, expected) {
+  if(expected===undefined)return;
+  if(!Array.isArray(expected)||expected.length!==photos.length)throw new AppError('Please reselect your photos and try again.');
+  for(const [i,photo] of photos.entries()){
+    if(!Buffer.isBuffer(photo)||createHash('sha256').update(photo).digest('hex')!==expected[i])
+      throw new AppError('Photo '+(i+1)+' did not upload correctly. Please try again.',422);
+  }
+}
+
 // Both preflight and final submission use the same metadata-free fingerprints.
 export function reportPhotoHashes(photos, candidate = null) {
   if (!Array.isArray(photos) || !photos.length || photos.length > 10) throw new AppError('Choose 1 to 10 photos.');
@@ -48,5 +59,5 @@ export async function checkReportPhotos(service, user, photos, token = '', candi
     if ((claim && !reports[0]) || reports.some(report => !sameAttempt(report))) conflicts.push(i);
   }
   if (conflicts.length) throw photoError('photo_already_submitted', conflicts);
-  return {message: 'Photos checked.'};
+  return {message: 'Photos checked.', ...(candidate === null ? {} : {candidate_hash:hashes[candidate]})};
 }
