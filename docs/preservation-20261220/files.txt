@@ -1,0 +1,65 @@
+ManGROOVES | tracked changes relative to 3bc61cd
+Implementation through 6983b3a (46 paths, including two staging SQL files)
+
+app/Cloud/bootstrap.php
+app/Views/cloud/report-management.php
+app/Views/cloud/user-management.php
+app/Views/layout.php
+docs/preservation-20261220/private-updates.sql
+docs/preservation-20261220/rollback-updates.sql
+mobile/flutter_app/lib/core/live_updates.dart
+mobile/flutter_app/lib/core/prepare_photo.dart
+mobile/flutter_app/lib/core/supabase_api_client.dart
+mobile/flutter_app/lib/screens/analytics_screen.dart
+mobile/flutter_app/lib/screens/audit_log_screen.dart
+mobile/flutter_app/lib/screens/badges_screen.dart
+mobile/flutter_app/lib/screens/cluster_timeline_screen.dart
+mobile/flutter_app/lib/screens/home_shell.dart
+mobile/flutter_app/lib/screens/notifications_screen.dart
+mobile/flutter_app/lib/screens/report_detail_screen.dart
+mobile/flutter_app/lib/screens/reports_screen.dart
+mobile/flutter_app/lib/screens/validation_history_screen.dart
+mobile/flutter_app/pubspec.lock
+mobile/flutter_app/pubspec.yaml
+mobile/flutter_app/test/live_updates_test.dart
+mobile/flutter_app/test/prepare_photo_test.dart
+mobile/flutter_app/test/supabase_api_client_test.dart
+supabase/functions/api/core/images.js
+supabase/functions/api/core/photo-quality-metrics.js
+supabase/functions/api/core/report-photos.js
+supabase/functions/api/core/service.js
+supabase/functions/api/core/uploads.js
+supabase/test/photo-quality.test.js
+supabase/test/photo-transfer.test.js
+supabase/test/private-updates.test.js
+supabase/web/src/app.js
+supabase/web/src/notification-updates.js
+supabase/web/src/photo-preview.js
+supabase/web/src/photo-quality.js
+supabase/web/src/refinements.css
+supabase/web/src/report-form.js
+supabase/web/src/report-photos.js
+supabase/web/src/ui.js
+supabase/web/test/forms.test.js
+vercel/build.mjs
+vercel/src/client.js
+vercel/src/cloud.js
+vercel/src/live.js
+vercel/src/notifications.js
+vercel/test/selective-refresh.test.mjs
+
+Review documents and captured evidence
+
+docs/preservation-20261220/README.md
+docs/preservation-20261220/DATA.md
+docs/preservation-20261220/SCREENS.md
+docs/preservation-20261220/PHOTOS-AND-PERFORMANCE.md
+docs/preservation-20261220/REALTIME.md
+docs/preservation-20261220/OPERATIONS.md
+docs/preservation-20261220/screens.csv
+docs/preservation-20261220/access.csv
+docs/preservation-20261220/screenshot-pairs.zip
+docs/preservation-20261220/files.txt
+
+Excluded from these commits
+Existing user changes, local backups and logs, temporary browser harnesses, generated web bundles, browser profiles and test build caches. The Android release artifact was not replaced.

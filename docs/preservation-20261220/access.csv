@@ -1,0 +1,43 @@
+URL,Guest,Guardian,Expert,Admin,Scope
+/,rendered,rendered,rendered,rendered,all-routes
+/index.php,rendered,rendered,rendered,rendered,all-routes
+/login.php,rendered,redirected to dashboard,redirected to dashboard,redirected to dashboard,all-routes
+/register.php,rendered,redirected to dashboard,redirected to dashboard,redirected to dashboard,all-routes
+/forgot-password.php,rendered,rendered,rendered,rendered,all-routes
+/privacy.php,rendered,rendered,rendered,rendered,all-routes
+/certificate-verify.php?code=placeholder,rendered,rendered,rendered,rendered,all-routes
+/explore.php,rendered,rendered,rendered,rendered,all-routes
+/dashboard.php,redirected to login,rendered,rendered,rendered,all-routes
+/reports.php,redirected to login,rendered,rendered,rendered,all-routes
+/report-detail.php?id=7,redirected to login,rendered,rendered,rendered,all-routes
+/reports.php?id=7,redirected to login,rendered,rendered,rendered,all-routes
+/submit-report.php,redirected to login,rendered,rendered,denied,all-routes
+/analytics.php,redirected to login,rendered,rendered,rendered,all-routes
+/clusters.php,redirected to login,rendered,rendered,rendered,all-routes
+/clusters.php?view=growth,redirected to login,rendered,rendered,rendered,all-routes
+/cluster.php?id=3,redirected to login,rendered,rendered,rendered,all-routes
+/cluster.php?id=3&tab=trend,redirected to login,rendered,rendered,rendered,all-routes
+/report-map.php,redirected to login,rendered,rendered,rendered,all-routes
+/settings.php,redirected to login,rendered,rendered,rendered,all-routes
+/notifications.php,redirected to login,rendered,rendered,rendered,all-routes
+/badges.php,redirected to login,rendered,rendered,denied,all-routes
+/admin/verification.php,redirected to login,denied,rendered,rendered,all-routes
+/admin/verification.php?verified_attention=1,redirected to login,denied,rendered,rendered,all-routes
+/admin/report.php?id=7,redirected to login,rendered,rendered,rendered,all-routes
+/admin/analytics.php,redirected to login,rendered,rendered,rendered,all-routes
+/admin/cluster.php?id=3,redirected to login,rendered,rendered,rendered,all-routes
+/admin/validation-history.php,redirected to login,denied,rendered,rendered,all-routes
+/reports.php?view=reviews,redirected to login,limited,rendered,rendered,all-routes
+/admin/checklist.php,redirected to login,denied,denied,rendered,all-routes
+/admin/users.php,redirected to login,denied,denied,rendered,all-routes
+/admin/species.php,redirected to login,denied,rendered,rendered,all-routes
+/admin/species.php?tab=sites,redirected to login,denied,rendered,rendered,all-routes
+/admin/badges.php,redirected to login,denied,denied,rendered,all-routes
+/admin/audit.php,redirected to login,denied,denied,rendered,all-routes
+/admin/expert-applications.php,redirected to login,denied,denied,rendered,all-routes
+/admin/certificate-settings.php,redirected to login,denied,denied,rendered,all-routes
+/certificate-verify.php?code=fixture,rendered,rendered,rendered,rendered,access-final
+/cluster.php?id=3&tab=growth,redirected to login,rendered,rendered,rendered,access-final
+/cluster.php?id=3&tab=counts,redirected to login,rendered,rendered,rendered,access-final
+/admin/report.php?id=8&review=1,redirected to login,rendered,rendered,rendered,access-final
+/report-detail.php?id=9,redirected to login,rendered,rendered,rendered,access-final
