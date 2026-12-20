@@ -23,7 +23,7 @@ void main() {
         isA<ApiException>().having(
           (e) => e.message,
           'message',
-          contains('resolution'),
+          contains('at least 800 pixels on its shorter side'),
         ),
       ),
     );

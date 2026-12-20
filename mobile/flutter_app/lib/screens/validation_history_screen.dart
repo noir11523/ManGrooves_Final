@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/api_client.dart';
+import '../core/live_updates.dart';
 import '../core/display_text.dart';
 import '../shared/list_filters.dart';
 import 'report_detail_screen.dart';
@@ -20,7 +21,8 @@ class ValidationHistoryScreen extends StatefulWidget {
       _ValidationHistoryScreenState();
 }
 
-class _ValidationHistoryScreenState extends State<ValidationHistoryScreen> {
+class _ValidationHistoryScreenState extends State<ValidationHistoryScreen>
+    with LiveScreen<ValidationHistoryScreen> {
   Map<String, dynamic>? _data;
   String? _error;
   bool _loading = false;
@@ -28,6 +30,9 @@ class _ValidationHistoryScreenState extends State<ValidationHistoryScreen> {
   @override
   void initState() {
     super.initState();
+    watchChanges(widget.api, {'reports'}, () {
+      if (widget.active) _load(page: (_data?['page'] as num?)?.toInt() ?? 1, background: true);
+    });
     if (widget.active) _load();
   }
 
@@ -37,7 +42,7 @@ class _ValidationHistoryScreenState extends State<ValidationHistoryScreen> {
     if (widget.active && !oldWidget.active) _load();
   }
 
-  Future<void> _load({int page = 1}) async {
+  Future<void> _load({int page = 1, bool background = false}) async {
     if (_loading) return;
     setState(() => _loading = true);
     try {
@@ -53,6 +58,7 @@ class _ValidationHistoryScreenState extends State<ValidationHistoryScreen> {
         });
       }
     } catch (error) {
+      if (background && _data != null) return;
       if (mounted) {
         setState(
           () => _error = error is ApiException

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/api_client.dart';
+import '../core/live_updates.dart';
 
 class AuditLogScreen extends StatefulWidget {
   const AuditLogScreen({super.key, required this.api});
@@ -9,7 +10,8 @@ class AuditLogScreen extends StatefulWidget {
   State<AuditLogScreen> createState() => _AuditLogScreenState();
 }
 
-class _AuditLogScreenState extends State<AuditLogScreen> {
+class _AuditLogScreenState extends State<AuditLogScreen>
+    with LiveScreen<AuditLogScreen> {
   Map<String, dynamic>? _data;
   String? _error;
   int _page = 1;
@@ -17,10 +19,13 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
   @override
   void initState() {
     super.initState();
+    watchChanges(widget.api, {'audit_logs'}, () {
+      _load(background: true);
+    });
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool background = false}) async {
     if (_loading) return;
     setState(() => _loading = true);
     try {
@@ -35,6 +40,7 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
         });
       }
     } catch (e) {
+      if (background && _data != null) return;
       if (mounted) {
         setState(
           () => _error = e is ApiException

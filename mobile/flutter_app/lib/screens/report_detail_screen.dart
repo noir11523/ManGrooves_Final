@@ -5,6 +5,7 @@ import 'follow_up_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../core/api_client.dart';
+import '../core/live_updates.dart';
 import '../core/display_text.dart';
 import '../shared/retry_view.dart';
 import 'validation_history_screen.dart';
@@ -25,7 +26,8 @@ class ReportDetailScreen extends StatefulWidget {
   State<ReportDetailScreen> createState() => _ReportDetailScreenState();
 }
 
-class _ReportDetailScreenState extends State<ReportDetailScreen> {
+class _ReportDetailScreenState extends State<ReportDetailScreen>
+    with LiveScreen<ReportDetailScreen> {
   Map<String, dynamic>? _report;
   String? _error;
   bool _savingFollowUp = false;
@@ -33,14 +35,19 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
   @override
   void initState() {
     super.initState();
+    watchChanges(widget.api, {'reports'}, () {
+      if (!_savingFollowUp) _load(background: true);
+    });
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool background = false}) async {
     try {
       final response = await widget.api.report(widget.reportId);
+      _error = null;
       _report = Map<String, dynamic>.from(response['report'] as Map);
     } catch (error) {
+      if (background && _report != null) return;
       _error = error is ApiException ? error.message : 'Unable to load report.';
     }
     if (mounted) setState(() {});

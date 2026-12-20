@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/api_client.dart';
+import '../core/live_updates.dart';
 import 'certificate_actions.dart';
 
 class BadgesScreen extends StatefulWidget {
@@ -13,7 +14,8 @@ class BadgesScreen extends StatefulWidget {
   State<BadgesScreen> createState() => _BadgesScreenState();
 }
 
-class _BadgesScreenState extends State<BadgesScreen> {
+class _BadgesScreenState extends State<BadgesScreen>
+    with LiveScreen<BadgesScreen> {
   @override
   void didUpdateWidget(covariant BadgesScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -26,14 +28,18 @@ class _BadgesScreenState extends State<BadgesScreen> {
   @override
   void initState() {
     super.initState();
+    watchChanges(widget.api, {'user_badges'}, () {
+      if (widget.active) _load(background: true);
+    });
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool background = false}) async {
     setState(() => _error = null);
     try {
       _data = await widget.api.badges();
     } catch (error) {
+      if (background && _data != null) return;
       _error = error is ApiException ? error.message : 'Unable to load badges.';
     }
     if (mounted) setState(() {});

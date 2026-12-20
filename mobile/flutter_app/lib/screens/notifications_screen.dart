@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 
 import '../core/api_client.dart';
+import '../core/live_updates.dart';
 import 'report_detail_screen.dart';
 import 'cloud_admin_screen.dart';
 import 'badges_screen.dart';
@@ -22,7 +23,7 @@ class NotificationsScreen extends StatefulWidget {
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, LiveScreen<NotificationsScreen> {
   Timer? _timer;
   bool _fetching = false, _opening = false;
   List<Map<String, dynamic>> _items = [];
@@ -32,8 +33,11 @@ class _NotificationsScreenState extends State<NotificationsScreen>
   @override
   void initState() {
     super.initState();
+    watchChanges(widget.api, {'notifications'}, () {
+      if (!_opening) _load(page: _page, background: true);
+    });
     WidgetsBinding.instance.addObserver(this);
-    _timer = Timer.periodic(const Duration(seconds: 20), (_) {
+    _timer = Timer.periodic(Duration(seconds: LiveUpdates.forApi(widget.api) == null ? 20 : 90), (_) {
       if (ModalRoute.of(context)?.isCurrent == true) _load(page: _page);
     });
     _load();
@@ -54,7 +58,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
     super.dispose();
   }
 
-  Future<void> _load({int page = 1}) async {
+  Future<void> _load({int page = 1, bool background = false}) async {
     if (_fetching ||
         !mounted ||
         (WidgetsBinding.instance.lifecycleState != null &&
@@ -76,6 +80,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
         _error = null;
       });
     } catch (error) {
+      if (background && _items.isNotEmpty) return;
       if (mounted) {
         setState(
           () => _error = error is ApiException

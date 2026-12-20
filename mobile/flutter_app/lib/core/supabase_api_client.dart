@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:http/http.dart' as http;
 
 import 'api_client.dart';
@@ -27,6 +29,7 @@ class SupabaseApiClient extends ApiClient {
   }
 
   final String projectUrl, publishableKey;
+  Future<String> liveToken() => _session.token();
   final http.Client _client;
   late final SupabaseSession _session;
   Map<String, dynamic>? _config;
@@ -373,8 +376,15 @@ class SupabaseApiClient extends ApiClient {
     List<String> extraPhotoPaths = const [],
   }) async {
     final request = http.MultipartRequest('POST', resolve('submit-report.php'));
+    // Use the API's logical order, independent of multipart field order.
+    final hashes = <String>[];
+    for (final path in [photoPath, ?closeupPhotoPath, ...extraPhotoPaths]) {
+      final digest = await sha256.bind(File(path).openRead()).single;
+      hashes.add(digest.toString());
+    }
     request.fields['payload'] = jsonEncode({
       ...fields,
+      'transfer_hashes': hashes,
       'observations': observations,
       'checklist_versions': _checklistVersions,
     });

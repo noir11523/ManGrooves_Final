@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 
 import '../core/api_client.dart';
+import '../core/live_updates.dart';
 import '../shared/list_filters.dart';
 import 'cluster_health_map.dart';
 import 'report_detail_screen.dart';
@@ -19,16 +20,20 @@ class ClusterTimelineScreen extends StatefulWidget {
   State<ClusterTimelineScreen> createState() => _ClusterTimelineScreenState();
 }
 
-class _ClusterTimelineScreenState extends State<ClusterTimelineScreen> {
+class _ClusterTimelineScreenState extends State<ClusterTimelineScreen>
+    with LiveScreen<ClusterTimelineScreen> {
   Map<String, dynamic>? _data;
   String? _error;
   @override
   void initState() {
     super.initState();
+    watchChanges(widget.api, {'reports', 'clusters'}, () {
+      _load(background: true);
+    });
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool background = false}) async {
     try {
       final data = await widget.api.cluster(widget.clusterId);
       if (mounted) {
@@ -38,6 +43,7 @@ class _ClusterTimelineScreenState extends State<ClusterTimelineScreen> {
         });
       }
     } catch (error) {
+      if (background && _data != null) return;
       if (mounted) {
         setState(
           () => _error = error is ApiException

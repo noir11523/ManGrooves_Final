@@ -47,6 +47,7 @@ await build({entryPoints:[path.join(root,'vercel/src/cloud.js')],outfile:path.jo
   }}]});
 const cssFile=path.join(out,'assets/cloud/cloud.css');
 await build({entryPoints:[path.join(root,'vercel/src/notifications.js')],outfile:path.join(out,'assets/cloud/notifications.js'),bundle:true,minify:true,sourcemap:false});
+await build({entryPoints:[path.join(root,'vercel/src/live.js')],outfile:path.join(out,'assets/cloud/live.js'),nodePaths:[path.join(root,'supabase/node_modules')],bundle:true,minify:true,sourcemap:false});
 const tree=postcss.parse(await readFile(cssFile,'utf8'));
 const themeStyles=postcss.root();
 tree.walkRules(rule=>{

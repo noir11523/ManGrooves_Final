@@ -20,7 +20,8 @@ $jsVersion = (string) (filemtime($assetDirectory . 'js/app.js') ?: 1);
 if ($authUser && !$isPublicLayout) {
     try {
         if (defined('MANGROOVES_CLOUD')) {
-            $unreadNotificationCount = (int) (CloudClient::api('notifications.php', ['page' => 1])['unread'] ?? 0);
+            $unreadNotificationCount = (int) (CloudClient::api('notifications.php', ['summary_only' => '1'])['unread'] ?? 0);
+            $bellLoaded = true;
         } else {
         (new \App\Services\NotificationService(Database::connection()))->syncForUser($authUser);
         $unreadStatement = Database::connection()->prepare(
@@ -101,6 +102,11 @@ $flashes = consume_flashes();
 <script src="<?= e(asset('js/app.js') . '?v=' . rawurlencode($jsVersion)) ?>"></script>
 <?= isset($pageScripts) ? (string) $pageScripts : '' ?>
 <?php if (defined('MANGROOVES_CLOUD') && $authUser && !$isPublicLayout): ?>
+<?php if (!empty($bellLoaded)): ?><meta name="mg-bell-ready" content="1"><?php endif; ?>
+<?php if (getenv('MG_LIVE_UPDATES') === '1' && str_starts_with((string) getenv('SUPABASE_PUBLISHABLE_KEY'), 'sb_publishable_')): ?>
+<meta name="mg-live" content="<?= e((string) getenv('SUPABASE_PUBLISHABLE_KEY')) ?>">
+<script type="module" src="<?= e(asset('cloud/live.js') . '?v=' . substr(hash_file('sha256', APP_ROOT . '/assets/cloud/live.js'), 0, 12)) ?>"></script>
+<?php endif; ?>
 <script type="module" src="<?= e(asset('cloud/notifications.js') . '?v=' . substr(hash_file('sha256', APP_ROOT . '/assets/cloud/notifications.js'), 0, 12)) ?>"></script>
 <?php endif; ?>
 </body>

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../core/api_client.dart';
+import '../core/live_updates.dart';
 import '../core/display_text.dart';
 import '../shared/retry_view.dart';
 import '../shared/list_filters.dart';
@@ -32,7 +33,8 @@ class ReportsScreen extends StatefulWidget {
   State<ReportsScreen> createState() => _ReportsScreenState();
 }
 
-class _ReportsScreenState extends State<ReportsScreen> {
+class _ReportsScreenState extends State<ReportsScreen>
+    with LiveScreen<ReportsScreen> {
   List<Map<String, dynamic>>? _reports;
   String? _error;
   late String _status;
@@ -96,12 +98,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
   @override
   void initState() {
     super.initState();
+    watchChanges(widget.api, {'reports'}, () {
+      if (widget.active) _load(background: true);
+    });
     _status = widget.initialStatus;
     _attention = widget.needsAttention;
     _load();
   }
 
-  Future<void> _load({int? page}) async {
+  Future<void> _load({int? page, bool background = false}) async {
     final requestPage = page ?? _page;
     if (_loading) return;
     setState(() => _loading = true);
@@ -132,6 +137,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
           .toList();
       _error = null;
     } catch (error) {
+      if (background && _reports != null) {
+        if (mounted) setState(() => _loading = false);
+        return;
+      }
       _error = error is ApiException
           ? error.message
           : 'Unable to load reports.';

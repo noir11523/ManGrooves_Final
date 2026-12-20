@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 
 import '../core/api_client.dart';
+import '../core/live_updates.dart';
 import 'cluster_health_map.dart';
 import 'cluster_timeline_screen.dart';
 import 'report_detail_screen.dart';
@@ -20,7 +21,8 @@ class AnalyticsScreen extends StatefulWidget {
   State<AnalyticsScreen> createState() => _AnalyticsScreenState();
 }
 
-class _AnalyticsScreenState extends State<AnalyticsScreen> {
+class _AnalyticsScreenState extends State<AnalyticsScreen>
+    with LiveScreen<AnalyticsScreen> {
   Map<String, dynamic>? _analytics;
   String? _error;
   bool _loading = false, _exporting = false;
@@ -37,6 +39,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   @override
   void initState() {
     super.initState();
+    watchChanges(widget.api, {'reports', 'clusters'}, () {
+      if (widget.active && !_exporting) _load(background: true);
+    });
     _load();
   }
 
@@ -53,7 +58,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     if (widget.active && !old.active) _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool background = false}) async {
     if (_loading) return;
     setState(() => _loading = true);
     try {
@@ -64,6 +69,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       setState(() {
         _analytics = Map<String, dynamic>.from(result['analytics'] as Map);
         _error = null;
+        if (background) return;
         final f = _analytics!['filters'] as Map? ?? {};
         _from.text = '${f['date_from'] ?? ''}';
         _to.text = '${f['date_to'] ?? ''}';
@@ -72,6 +78,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         _health = '${f['health'] ?? ''}';
       });
     } catch (e) {
+      if (background && _analytics != null) return;
       if (mounted) {
         setState(
           () => _error = e is ApiException

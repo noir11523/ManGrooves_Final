@@ -19,8 +19,24 @@ export function apiUrl(path) {
   return url.href;
 }
 const pendingReads = new Map();
+// Track only the visible list's last GET within this page, never a shared cache.
+let watched,latest,readGeneration=0;
+export function watchRead(paths) {watched=new Set(paths);}
+export async function revalidatePage(ready,render) {
+  const prev=latest;
+  if(!prev || !ready() || pendingReads.has(prev.key))return;
+  const data=await performApi(prev.path,prev.options);
+  if(latest!==prev||pendingReads.size||!ready()||JSON.stringify(data)===prev.value)return;
+  // The renderer requests this exact query synchronously before its first await.
+  const result=Promise.resolve(data);
+  pendingReads.set(prev.key,result);
+  let update;
+  try{update=render();}finally{pendingReads.delete(prev.key);}
+  await update;
+  if(latest===prev)latest={...prev,value:JSON.stringify(data)};
+}
 let pendingToken;
-function uploadSession() {
+export function uploadSession() {
   if (!pendingToken) pendingToken = session({action:'token'}).finally(() => { pendingToken = null; });
   return pendingToken;
 }
@@ -28,7 +44,13 @@ export function api(path,options={}) {
   // Share simultaneous identical reads only; never cache writes or stale permissions.
   if (options.body || options.blob) return performApi(path,options);
   const key=JSON.stringify([path,Object.entries(options.query??{}).sort(([a],[b])=>a.localeCompare(b)),options.token??null]);
-  if (!pendingReads.has(key)) pendingReads.set(key,performApi(path,options).finally(()=>pendingReads.delete(key)));
+  if (!pendingReads.has(key)) {
+    const generation=watched?.has(path)?++readGeneration:null;
+    pendingReads.set(key,performApi(path,options).then(data=>{
+      if(generation===readGeneration)latest={path,options,key,value:JSON.stringify(data)};
+      return data;
+    }).finally(()=>pendingReads.delete(key)));
+  }
   return pendingReads.get(key);
 }
 async function performApi(path,{body,query,anonymous=false,blob=false,token}={}) {

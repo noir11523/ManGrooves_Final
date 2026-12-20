@@ -9,6 +9,7 @@ import 'cloud_admin_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../core/api_client.dart';
+import '../core/live_updates.dart';
 import 'analytics_screen.dart';
 import 'badges_screen.dart';
 import 'profile_screen.dart';
@@ -38,6 +39,8 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   Timer? _notificationTimer;
+  LiveUpdates? _live;
+  StreamSubscription<Set<String>>? _changes;
   int _unreadNotifications = 0;
   bool _checkingNotifications = false;
   int _index = 0;
@@ -57,8 +60,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _user = Map<String, dynamic>.from(widget.user);
     _index = _user['role'] == 'system_admin' ? 1 : 0;
     WidgetsBinding.instance.addObserver(this);
+    _live = LiveUpdates.forApi(widget.api);
+    _changes = _live?.events.listen((batch) {
+      if (batch.contains('notifications') || batch.contains('resume')) {
+        _refreshNotifications();
+      }
+    });
+    _live?.start();
     _notificationTimer = Timer.periodic(
-      const Duration(seconds: 20),
+      Duration(seconds: _live == null ? 20 : 90),
       (_) => _refreshNotifications(),
     );
     _refreshNotifications();
@@ -88,11 +98,18 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refreshNotifications();
+    if (state == AppLifecycleState.resumed) {
+      _live?.start();
+      _refreshNotifications();
+    } else {
+      _live?.stop();
+    }
   }
 
   @override
   void dispose() {
+    _changes?.cancel();
+    _live?.stop();
     _notificationTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

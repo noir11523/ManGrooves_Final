@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -45,6 +46,13 @@ void main() {
             );
           }
           expect(request.headers['authorization'], 'Bearer token');
+          if (request.url.path.endsWith('submit-report.php')) {
+            final expected = [
+              for (final n in [1, 2, 3]) sha256.convert([n]).toString(),
+            ];
+            expect(request.body, contains('"transfer_hashes":${jsonEncode(expected)}'));
+            return http.Response('{"ok":true}', 200);
+          }
           if (request.url.path.endsWith('check-report-photos.php')) {
             expect(request.method, 'POST');
             expect(
@@ -109,6 +117,18 @@ void main() {
                 .having((e) => e.photoIndices, 'photo indices', [0])
                 .having((e) => e.statusCode, 'status', 409),
           ),
+        );
+        final paths = <String>[];
+        for (var n = 1; n <= 3; n++) {
+          final file = await File('${directory.path}/$n.jpg').writeAsBytes([n]);
+          paths.add(file.path);
+        }
+        await api.submitReport(
+          fields: const {},
+          observations: const {},
+          photoPath: paths[0],
+          closeupPhotoPath: paths[1],
+          extraPhotoPaths: [paths[2]],
         );
       } finally {
         await directory.delete(recursive: true);
