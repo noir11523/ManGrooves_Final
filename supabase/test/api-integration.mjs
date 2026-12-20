@@ -206,6 +206,17 @@ try {
   assert.equal(saved.report.status, 'pending'); assert.ok(saved.report.cluster_id); pass('every new report enters staff review and a new site stays personal');
   const repeat = await submission(guardian, {}, first.bytes), repeated = await request('submit-report.php', guardian, repeat.body, 201);
   assert.equal(repeated.report.report_id, firstId); pass('retry does not create a duplicate report');
+  const retryKey = guardian.id+'_'+createHash('sha256').update(first.bytes).digest('hex');
+  const retryClaim = db.collection('photo_claims').doc(retryKey);
+  const priorClaim = (await retryClaim.get()).data();
+  const beforeRetry = images.size;
+  try {
+    // Simulate a claim whose parent has disappeared without removing a report.
+    await retryClaim.update({report_id:null});
+    await request('submit-report.php', guardian, repeat.body, 409);
+    assert.equal(images.size, beforeRetry);
+  } finally { await retryClaim.set(priorClaim); }
+  pass('a stale photo claim cannot acknowledge a missing report as successfully submitted');
   const conflicting = await submission(guardian, {observed_alive_count: 9}, first.bytes); await request('submit-report.php', guardian, conflicting.body, 409); pass('reused photo with different report data rejected');
   const image = await request(`photo.php?id=${firstId}`, guardian, null, 200, true); assert.equal(image[0], 255); pass('authorized private photo download');
   await request(`report.php?id=${firstId}`, other, null, 404); await request(`photo.php?id=${firstId}`, other, null, 404); pass('cross-account private report and photo access denied');
@@ -251,6 +262,21 @@ try {
   pass('unable-to-count observations are saved as unknown, never as zero');
   pass('personal sites remain private until report verification; creator metadata and first report number are retained');
   const community = await request(`cluster.php?id=${saved.report.cluster_id}`, other); assert.equal(community.timeline[0].can_view_details, false); assert.equal(community.timeline[0].photo_url, null); pass('community timeline omits another guardian’s private photo');
+  assert.ok(community.timeline.every(r => r.id !== unknownSaved.report.report_id && r.expert_feedback === null));
+  const timelineReads = [], timelineRpc = db.rpc;
+  try {
+    db.rpc = function(name, args) {
+      if (name === 'app_read') timelineReads.push(args);
+      return timelineRpc.call(this, name, args);
+    };
+    const staff = await request(`cluster.php?id=${saved.report.cluster_id}`, expert);
+    assert.deepEqual(staff.timeline.map(r => r.id), community.timeline.map(r => r.id));
+    assert.equal(timelineReads.filter(r => r.p_collection === 'clusters').length, 1);
+    assert.equal(timelineReads.filter(r => r.p_collection === 'barangays').length, 1);
+    assert.ok(!timelineReads.some(r => r.p_collection === 'species' || r.p_id === 'trait_catalog'));
+    assert.deepEqual(timelineReads.find(r => r.p_collection === 'reports').p_filter, {cluster_id:saved.report.cluster_id, status:'verified'});
+  } finally { db.rpc = timelineRpc; }
+  pass('timeline fetches only verified visits without reading unrelated sites or catalogs');
   const personal = await request('analytics.php?date_from=2026-01-01&date_to=2100-01-01', other); assert.equal(personal.analytics.verification.total, 1); pass('guardian analytics is scoped to the signed-in account');
   const uncertain = await submission(guardian, {observations: {...healthy, leaf_color: [select('leaf_color', 'unknown')]}});
   const pending = await request('submit-report.php', guardian, uncertain.body, 201); assert.equal(pending.report.status, 'pending'); pass('Not Sure requires expert review');

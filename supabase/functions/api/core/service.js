@@ -104,6 +104,12 @@ export class Service extends Store {
     return sites.filter(c => !c.location_pending && visibleSite(c,user))
       .map(c => ({...c, latitude: c.center_lat, longitude: c.center_lng}));
   }
+  async verifiedVisits(user, clusterId) {
+    // The timeline uses the saved visit and species name. Only the site needs geography.
+    if (user.role !== 'guardian') await this.ensureStaffNumbers();
+    const rows = await super.rows('reports', [['cluster_id', '==', clusterId], ['status', '==', 'verified']]);
+    return user.role === 'guardian' ? rows : rows.map(r => ({...r, display_report_number: r.staff_report_number ?? r.id}));
+  }
   async form(user) {
     requireRole(user, 'guardian', 'expert');
     const [criteria, clusters, catalog, barangay, images, coverage] = await Promise.all([this.criteria(), this.clusters(user), this.rows('species'), this.get('barangays', user.barangay_id), this.get('meta','trait_images'), this.get('meta',monitoringSiteCoverageId)]);
@@ -281,7 +287,7 @@ export class Service extends Store {
     const digest = createHash('sha256').update(JSON.stringify({fields, location, requestedCluster, parentId, count, observations: classification.observations, ...(closeupHash ? {closeupHash} : {}), ...(extraPhotos.length ? {extraHashes:hashes.slice(closeupPhoto?2:1)} : {})})).digest('hex');
     const claimRef = this.ref('photo_claims', `${user.id}_${hash}`);
     const existing = await claimRef.get();
-    if (existing.exists) return this.repeatedSubmission(existing.data(), digest, submissionToken);
+    if (existing.exists) return this.repeatedSubmission(existing.data(), digest, submissionToken, user.id);
     await this.ensureStaffNumbers();
     const upload = await saveImage(this.bucket, photo, `reports/${user.id}`);
     let closeupUpload; const extraUploads=[];
@@ -299,7 +305,7 @@ export class Service extends Store {
         if(!isMonitoringSiteAllowed(barangay,coverage)) throw new AppError('Monitoring-site coverage changed. Choose an allowed location.',409);
         if (actor.data().barangay_id !== user.barangay_id) throw new AppError('Your barangay changed. Reload the report form.', 409);
         const claim = await tx.get(claimRef);
-        if (claim.exists) return this.repeatedSubmission(claim.data(), digest, submissionToken);
+        if (claim.exists) return this.repeatedSubmission(claim.data(), digest, submissionToken, user.id, tx);
         const imageClaims=[];
         for(const [index,hash] of hashes.entries()) {
           const ref=this.ref('photo_claims',`image_${hash}`);
@@ -372,8 +378,14 @@ export class Service extends Store {
       throw error;
     }
   }
-  repeatedSubmission(claim, digest, token = '') {
+  async repeatedSubmission(claim, digest, token, userId, tx = null) {
     if (claim.digest !== digest || (token && token !== claim.submission_token)) throw photoError('photo_already_submitted',[0]);
+    // A legacy claim can outlive the report. Never acknowledge a missing or unrelated visit.
+    const ref = this.ref('reports', claim.report_id);
+    const report = (await (tx ? tx.get(ref) : ref.get())).data();
+    if (!report || report.user_id !== userId || report.id !== claim.report_id || report.submission_digest !== digest) {
+      throw photoError('photo_already_submitted',[0]);
+    }
     return {report_id: claim.report_id, report_code: claim.report_code ?? `Report #${claim.report_id}`, status: claim.status, cluster_id: claim.cluster_id, new_badges: []};
   }
   logReview(tx, report, reviewer, action, previous) {

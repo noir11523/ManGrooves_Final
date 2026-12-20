@@ -189,9 +189,8 @@ export function createApi({db, auth, bucket, projectId, mailer = null}) {
         }
         case 'cluster.php': {
           only('GET'); const id = integer(req.query.id, 'cluster'), cluster = await service.get('clusters', id);
-          if (!cluster || !visibleSite(cluster,user) || (user.role === 'guardian' && !(await service.clusters(user)).some(c=>c.id===cluster.id))) throw new AppError('Cluster not found.', 404);
-          if(user.role!=='guardian') await service.ensureStaffNumbers();
-          const timeline = (await service.reportViews(user,await service.rows('reports', [['cluster_id', '==', id]]))).filter(r => r.status === 'verified')
+          if (!cluster || !visibleSite(cluster,user) || (user.role === 'guardian' && cluster.location_pending)) throw new AppError('Cluster not found.', 404);
+          const timeline = (await service.verifiedVisits(user, id))
             .sort((a, b) => -newest(a, b)).map(r => {
               const canView = user.role !== 'guardian' || r.user_id === user.id;
               return {id: r.id, report_code: reportLabel(r), submitted_at: r.submitted_at, health: r.final_health,
