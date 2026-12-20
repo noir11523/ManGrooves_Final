@@ -137,8 +137,14 @@ html[data-theme="dark"] .trait-editor-group > summary::after{color:#bce4b7}
 .observation-catalog .choice-text-only span {min-width:0}
 .zoomable-photo {cursor:zoom-in}
 .evidence-viewer[open] {display:flex;flex-direction:column;gap:10px;width:min(96vw,1320px);max-width:96vw;max-height:96dvh;padding:12px;overflow:auto}
-.evidence-viewer .viewer-tools {display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.evidence-viewer .viewer-tools {display:flex;flex-wrap:wrap;align-items:center;gap:6px;justify-content:space-between}
 .evidence-viewer .viewer-tools button {min-height:44px;min-width:44px;padding:6px 10px}
+.evidence-viewer .viewer-navigation {display:flex;align-items:center;gap:6px}
+.evidence-viewer .viewer-position {font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (max-width: 420px) {
+  .evidence-viewer :is(.viewer-tools,.viewer-navigation) {gap:4px}
+  .evidence-viewer .viewer-tools button {padding-inline:6px}
+}
 .evidence-viewer .viewer-frame {flex:1 1 68dvh;min-height:120px;position:relative;overflow:hidden;touch-action:none;user-select:none;background:#111}
 .evidence-viewer .viewer-frame.zoomed {cursor:grab}
 .evidence-viewer .viewer-frame img {width:100%;height:100%;max-height:none;margin:0;object-fit:contain;pointer-events:none;position:absolute;inset:0}

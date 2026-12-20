@@ -28,6 +28,11 @@ export function enlargePhoto(img, trigger=img) {
     y=clamp(y,(image.naturalHeight*fit*scale-h)/2);
     image.style.transform='translate('+x+'px,'+y+'px) scale('+scale+')';
     frame.classList.toggle('zoomed',scale>1);
+    const zoomLabel = scale > 1 ? 'Fit photo' : 'Zoom in';
+    if (zoomButton.textContent !== zoomLabel) {
+      zoomButton.textContent = zoomLabel;
+      zoomButton.setAttribute('aria-label', zoomLabel);
+    }
   };
   const zoom=n=>{scale=Math.min(16,Math.max(1,n));paint();};
   const fit=()=>{scale=1;x=y=0;paint();};
@@ -41,6 +46,7 @@ export function enlargePhoto(img, trigger=img) {
     url=p.photoBlob?URL.createObjectURL(p.photoBlob):null;
     title.textContent=choice?.querySelector('span')?.textContent||p.alt||'Photo';
     image.alt=title.textContent;
+    if (position) position.textContent = `${index + 1} / ${photos.length}`;
     status.hidden=false;status.textContent='Loading photo…';
     image.onload=()=>{status.hidden=true;fit();};
     image.onerror=()=>{status.textContent='Photo unavailable.';};
@@ -48,11 +54,20 @@ export function enlargePhoto(img, trigger=img) {
     pointers.clear();fit();
     if(reference)use.textContent=choice.querySelector('input').checked?'Deselect':'Select';
   };
-  button('Close',()=>dialog.close());
-  button('−',()=>zoom(scale/1.4)).setAttribute('aria-label','Zoom out');
-  button('+',()=>zoom(scale*1.4)).setAttribute('aria-label','Zoom in');
-  button('Fit',fit);button('1:1',actual).setAttribute('aria-label','Actual size');
-  if(photos.length>1){button('Previous',()=>show(-1));button('Next',()=>show(1));}
+  button('Close', () => dialog.close());
+  let position;
+  if (photos.length > 1) {
+    const navigation = make('div', 'viewer-navigation', tools);
+    button('←', () => show(-1), navigation).setAttribute('aria-label', 'Previous photo');
+    position = make('span', 'viewer-position', navigation);
+    position.setAttribute('aria-live', 'polite');
+    button('→', () => show(1), navigation).setAttribute('aria-label', 'Next photo');
+  }
+  const zoomButton = button('Zoom in', () => {
+    if (scale > 1) fit();
+    else zoom(2);
+  });
+  zoomButton.setAttribute('aria-label', 'Zoom in');
   const use=reference?button('Select',()=>{
     const input=photos[index].closest('.choice').querySelector('input');
     input.checked=!input.checked;input.dispatchEvent(new Event('change',{bubbles:true}));dialog.close();
@@ -64,6 +79,7 @@ export function enlargePhoto(img, trigger=img) {
     if(e.key==='+'||e.key==='=')zoom(scale*1.4);
     else if(e.key==='-')zoom(scale/1.4);
     else if(e.key==='0')fit();
+    else if(e.key==='1')actual();
     else if(arrows[e.key]&&scale>1){x+=arrows[e.key][0];y+=arrows[e.key][1];paint();}
     else if(e.key==='ArrowRight'||e.key==='ArrowLeft')show(e.key==='ArrowRight'?1:-1);
     else return;

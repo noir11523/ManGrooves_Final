@@ -213,8 +213,8 @@ test('observation choices select in one tap without a guide or enlarge control',
   assert.equal($('.observation-preview h2').textContent,choice.querySelector('span').textContent);
   const selected=choice.querySelector('input').checked;
   $('.observation-preview [aria-label="Zoom in"]').click();
-  assert.match($('.viewer-frame img').style.transform,/scale\(1\.4\)/);
-  $('.observation-preview .viewer-tools').querySelectorAll('button')[3].click();
+  assert.match($('.viewer-frame img').style.transform,/scale\(2\)/);
+  $('.observation-preview [aria-label="Fit photo"]').click();
   assert.match($('.viewer-frame img').style.transform,/scale\(1\)/);
   assert.equal(choice.querySelector('input').checked,selected);
   $('.observation-preview').close();assert.equal($('.observation-preview'),null);
