@@ -1052,7 +1052,7 @@ test('mixed multi-photo selection retains clear photos on either side of a quali
   const names=[...body.entries()].filter(([key])=>key.startsWith('photo_')).map(([,file])=>file.name);
   requests.push(names);
   const {candidate_index:i}=JSON.parse(body.get('payload'));
-  if(names[i]==='blur.jpg')throw Object.assign(Error('Photo is blurry. Retake it.'),{code:'photo_unclear',photo_indices:[i]});
+  if(names[i]==='blur.jpg')throw Object.assign(Error('Photo is blurry. Choose a clearer photo.'),{code:'photo_unclear',photo_indices:[i]});
   const bad=names.findIndex(name=>name==='used.jpg');
   if(bad>=0)throw Object.assign(Error('Photo already used.'),{code:'photo_already_submitted',photo_indices:[bad]});
   return {ok:true};
@@ -1070,7 +1070,7 @@ test('mixed multi-photo selection retains clear photos on either side of a quali
   assert.deepEqual(ui.reportDraft.extraPhotos.map(p=>p.name),['clear-a.jpg','clear-b.jpg']);
   assert.equal($('#extra-previews').querySelectorAll('img').length,2);assert.equal($('#next').disabled,false);
   const error=$('#report-form .error').textContent;
-  for(const text of ['blur.jpg: Photo is blurry','unsupported.gif: Unsupported image format','renamed.jpg: Already selected for this report','used.jpg: Already used in a previous report'])assert.ok(error.includes(text),error);
+  for(const text of ['blur.jpg: Photo is blurry. Choose a clearer photo.','unsupported.gif: Unsupported image format','renamed.jpg: Already selected for this report','used.jpg: Already used in a previous report'])assert.ok(error.includes(text),error);
   assert.doesNotMatch(error,/clear-a|clear-b/);
   assert.deepEqual(requests.at(-1),['overview.jpg','close.jpg','clear-a.jpg','clear-b.jpg']);
   const flush=ui.reportDraft.flush;dispose();await flush();ui.reportDraft.reset();dispose=await ui.reportWizard($('#page'),{},{id:owner});

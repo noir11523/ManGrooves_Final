@@ -4,7 +4,7 @@ export const qualityMessages = Object.freeze({
   format:'Unsupported image format. Please upload JPG, PNG, or WebP.',
   size:'Photo exceeds the 5 MB limit.',
   resolution:`Photo is too small. Please use a photo with at least ${config.minSide} pixels on its shorter side.`,
-  blur:'Photo is blurry. Hold the camera steady and retake it.',
+  blur:'Photo is blurry. Choose a clearer photo.',
   dark:'Photo is too dark. Try better lighting.',
   bright:'Photo is too bright. Retake it away from direct light.',
   quality:'Photo quality is too low. Choose a photo with clearer detail.',
