@@ -3,6 +3,25 @@ import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
 import {watchNotifications,updateNotificationBell,notificationRoute} from '../src/notification-updates.js';
 const tick=()=>new Promise(r=>setTimeout(r,0));
+test('live resume uses one read and coalesces invalidations during a slow read',async()=>{
+ const {window:win}=new JSDOM('<a data-notification-bell></a>',{pretendToBeVisual:true});
+ let calls=0,finish;
+ const watcher=watchNotifications({doc:win.document,win,initial:false,live:true,load:async()=>{
+   if(++calls===1)await new Promise(resolve=>finish=resolve);
+   return {unread:calls};
+ }});
+ try {
+   win.document.dispatchEvent(new win.Event('visibilitychange'));
+   win.dispatchEvent(new win.Event('focus'));
+   assert.equal(calls,0);
+   const first=watcher.refresh(true);
+   await watcher.refresh(true);await watcher.refresh(true);
+   assert.equal(calls,1);
+   finish();await first;await tick();
+   assert.equal(calls,2);
+   assert.equal(win.document.querySelector('.notification-count').textContent,'2');
+ } finally {watcher.stop();win.close();}
+});
 
 test('bell refreshes across device events, caps large counts, and stops cleanly',async()=>{
  const dom=new JSDOM('<a data-notification-bell></a>',{url:'https://example.test',pretendToBeVisual:true}),{window:win}=dom,doc=win.document;

@@ -14,9 +14,9 @@ class LiveUpdates {
   final SupabaseApiClient api;
   static final _sessions = Expando<LiveUpdates>();
   static LiveUpdates? forApi(ApiClient api) {
-    if (!const bool.fromEnvironment('MG_LIVE_UPDATES') ||
+    if (!const bool.fromEnvironment('MG_LIVE_UPDATES', defaultValue: true) ||
         api is! SupabaseApiClient ||
-        !api.publishableKey.startsWith('sb_publishable_')) {
+        !api.hasPublicKey) {
       return null;
     }
     return _sessions[api] ??= LiveUpdates._(api);

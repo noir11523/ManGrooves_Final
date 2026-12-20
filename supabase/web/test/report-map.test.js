@@ -31,6 +31,28 @@ const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve
 const row=(id=1)=>({id,report_code:`Report #${id}`,latitude:10.2833+id*.001,longitude:123.8833,status:'verified',display_health:'Healthy',sitio_name:`Saved coast ${id}`});
 const markers=()=>Object.values(globalThis.testCanvas._layers).filter(layer=>layer instanceof L.CircleMarker);
 
+test('live map keeps applied query, unsent search, selected pin and last good data',async()=>{
+  const seen=[];
+  let items=[row()],fail=false;
+  globalThis.testApi=async(path,{query})=>{seen.push(query.q);if(fail)throw Error('Offline');return {items,pages:1};};
+  const dispose=reportMapPage(root,{q:'coast'});
+  const invalidate=()=>document.dispatchEvent(new window.CustomEvent('mg:invalidate',{detail:['reports','clusters']}));
+  try{
+    await tick();
+    $('[data-pin="1"]').click();$('[name=q]').value='unfinished';
+    items=[row(2),row()];invalidate();await tick();
+    assert.deepEqual(seen,['coast','coast']);
+    assert.equal($('[name=q]').value,'unfinished');
+    assert.equal(markers().length,2);
+    assert.equal($('.leaflet-popup a').getAttribute('href'),'#report/1');
+    assert.equal(globalThis.testCanvas.getZoom(),17);
+    fail=true;invalidate();await tick();
+    assert.equal(markers().length,2);
+    assert.equal($('#map-report-error').hidden,true);
+  }finally{dispose();}
+  invalidate();await tick();assert.equal(seen.length,3);
+});
+
 test('map loads all report pages without a separate address search',async()=>{
   const first=deferred(),requests=[];
   globalThis.testApi=async(path,{query})=>{requests.push([path,query]);return query.page===1?first.promise:{items:[row(2)],pages:2};};

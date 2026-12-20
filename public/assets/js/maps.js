@@ -38,7 +38,8 @@
         element.style.setProperty('--pin-arrow-x',`${Math.max(12,Math.min(width-12,point.x-left))}px`);
         tooltip.update();
     };
-    const renderClusters = (map, layer, clusters) => {
+    const renderClusters = (map, layer, clusters, preserveView = false) => {
+        const selected = layer.getLayers().find(pin => pin.isPopupOpen())?.mgCluster;
         layer.clearLayers();
         const bounds = [];
         clusters.forEach((cluster) => {
@@ -48,11 +49,13 @@
             bounds.push([lat, lng]);
             const color = healthColor(cluster.latest_health);
             const marker = window.L.circleMarker([lat, lng], {radius: 10, color: '#fff', weight: 2, fillColor: color, fillOpacity: 0.95}).addTo(layer);
+            marker.mgCluster = cluster.id;
             marker.bindPopup(`<strong>${escapeHtml(cluster.name)}</strong><br>${escapeHtml(cluster.cluster_code)} · ${escapeHtml(cluster.barangay_name)}<br><span style="color:${color}">${escapeHtml(cluster.latest_health)}</span>${cluster.scientific_name ? `<br><em>${escapeHtml(cluster.scientific_name)}</em>` : ''}<br><a href="${escapeHtml(clusterHref(cluster.id))}">View mangrove timeline</a>`, popupOptions(map));
             const summary = document.createElement('span'); summary.textContent = `${cluster.name} · ${cluster.latest_health || 'Unknown'} · ${cluster.barangay_name || ''}`;
             marker.bindTooltip(summary, {className:'map-pin-summary', direction:'top', offset:[0,-8], opacity:1});
             marker.on('tooltipopen',event=>positionPinSummary(map,event.tooltip));
             marker.on('popupopen',()=>marker.closeTooltip());
+            if (selected != null && selected === cluster.id) marker.openPopup();
             const pin = marker.getElement();
             if (pin) {
                 pin.setAttribute('tabindex','0'); pin.setAttribute('role','button'); pin.setAttribute('aria-label',`${summary.textContent}. Open details`);
@@ -60,6 +63,7 @@
                 pin.addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();marker.closeTooltip();marker.openPopup();}});
             }
         });
+        if (preserveView) return;
         if (bounds.length === 1) map.setView(bounds[0], 17);
         else if (bounds.length > 1) map.fitBounds(bounds, {padding: [30, 30], maxZoom: 17});
     };
@@ -72,14 +76,32 @@
         const parent = element.closest('[data-explore-map]');
         const endpoint = element.dataset.clustersUrl || parent?.dataset.clustersUrl;
         if (!endpoint) return;
-        try {
+        let loading = false, pending = false, previous;
+        const load = async () => {
+          if (loading) { pending = true; return; }
+          loading = true;
+          try {
             const response = await fetch(endpoint, {headers: {'Accept': 'application/json'}, credentials: 'same-origin'});
             const payload = await response.json();
             if (!response.ok || !payload.ok) throw new Error(payload.message || 'Map data is unavailable.');
-            renderClusters(map, layer, payload.clusters);
-        } catch (error) {
-            element.insertAdjacentHTML('afterend', `<div class="alert alert-warning mt-2">${escapeHtml(error.message)}</div>`);
+            const value = JSON.stringify(payload.clusters);
+            if (previous !== value) renderClusters(map, layer, payload.clusters, previous !== undefined);
+            previous = value;
+            element.parentElement.querySelector('[data-cluster-error]')?.remove();
+          } catch (error) {
+            if (previous === undefined && !element.parentElement.querySelector('[data-cluster-error]'))
+                element.insertAdjacentHTML('afterend', `<div data-cluster-error class="alert alert-warning mt-2">${escapeHtml(error.message)}</div>`);
+          } finally {
+            loading = false;
+            if (pending) { pending = false; void load(); }
+          }
+        };
+        if (element.closest('#cluster-map')) {
+            document.addEventListener('mg:invalidate', ({detail}) => {
+                if (element.isConnected && detail.some(scope => ['clusters','resume'].includes(scope))) void load();
+            });
         }
+        await load();
     });
 
     document.querySelectorAll('[data-single-cluster-map]').forEach((element) => {

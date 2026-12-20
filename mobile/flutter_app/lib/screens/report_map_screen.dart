@@ -4,19 +4,22 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api_client.dart';
+import '../core/live_updates.dart';
 import '../core/display_text.dart';
 import 'cluster_health_map.dart';
 import 'report_detail_screen.dart';
 
 class ReportMapScreen extends StatefulWidget {
-  const ReportMapScreen({super.key, required this.api, this.tileProvider});
+  const ReportMapScreen({super.key, required this.api, this.tileProvider, this.active = true});
+  final bool active;
   final ApiClient api;
   final TileProvider? tileProvider;
   @override
   State<ReportMapScreen> createState() => _ReportMapScreenState();
 }
 
-class _ReportMapScreenState extends State<ReportMapScreen> {
+class _ReportMapScreenState extends State<ReportMapScreen>
+    with LiveScreen<ReportMapScreen> {
   final _reportQuery = TextEditingController();
   final _map = MapController();
   final _mapKey = GlobalKey();
@@ -27,9 +30,12 @@ class _ReportMapScreenState extends State<ReportMapScreen> {
   String? _error;
   bool _loading = false;
   int _generation = 0;
+  String _appliedQuery = '';
+  bool _pending = false;
   @override
   void initState() {
     super.initState();
+    watchChanges(widget.api, {'reports', 'clusters'}, _refresh);
     _load();
   }
 
@@ -40,24 +46,45 @@ class _ReportMapScreenState extends State<ReportMapScreen> {
     super.dispose();
   }
 
-  Future<void> _load({int page = 1}) async {
+  @override
+  void didUpdateWidget(covariant ReportMapScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) _refresh();
+  }
+
+  void _refresh() {
+    if (!widget.active) return;
+    if (_loading) {
+      _pending = true;
+      return;
+    }
+    _load(page: (_data?['page'] as num?)?.toInt() ?? 1, background: true);
+  }
+
+  Future<void> _load({int page = 1, bool background = false}) async {
     final generation = ++_generation;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    if (!background) {
+      _appliedQuery = _reportQuery.text.trim();
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final data = await widget.api.reportMap(
         page: page,
         status: _status,
         health: _health,
-        query: _reportQuery.text.trim(),
+        query: _appliedQuery,
       );
       if (!mounted || generation != _generation) return;
-      setState(() => _data = data);
-      _fitReports();
+      setState(() {
+        _data = data;
+        _error = null;
+      });
+      if (!background) _fitReports();
     } catch (error) {
-      if (!mounted || generation != _generation) return;
+      if (!mounted || generation != _generation || background) return;
       setState(() {
         _data = null;
         _error = error is ApiException
@@ -66,7 +93,11 @@ class _ReportMapScreenState extends State<ReportMapScreen> {
       });
     } finally {
       if (mounted && generation == _generation) {
-        setState(() => _loading = false);
+        if (_loading) setState(() => _loading = false);
+        if (_pending) {
+          _pending = false;
+          _refresh();
+        }
       }
     }
   }

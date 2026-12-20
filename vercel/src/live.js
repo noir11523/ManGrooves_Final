@@ -4,7 +4,7 @@ import {uploadSession} from './client.js';
 // The PHP session owns refresh credentials. Only public configuration and a
 // short-lived access token reach this opt-in, private receive-only channel.
 const key=document.querySelector('meta[name=mg-live]')?.content;
-let client,epoch=0,timer,renew,offline,failures=0;
+let client,epoch=0,timer,renew,offline,failures=0,starting=false;
 const scopes=new Set();
 function signal(scope){
   scopes.add(scope);
@@ -17,6 +17,8 @@ function signal(scope){
 }
 function stop(){
   epoch++;
+  starting=false;
+  scopes.clear();
   clearTimeout(timer);clearTimeout(renew);clearTimeout(offline);
   if(client){const old=client;client=null;void old.removeAllChannels().finally(()=>old.realtime.disconnect());}
 }
@@ -24,11 +26,12 @@ function reconnect(id){
   if(id!==epoch)return;
   stop();
   if(document.hidden||!navigator.onLine)return;
-  if(failures)signal('resume');
+  signal('resume');
   offline=setTimeout(start,Math.min(120000,30000*2**failures++)+Math.random()*3000);
 }
 async function start(){
-  if(!key||document.hidden||!navigator.onLine||client)return;
+  if(!key||document.hidden||!navigator.onLine||client||starting)return;
+  starting=true;
   clearTimeout(offline);
   const id=++epoch;
   try{
@@ -61,7 +64,8 @@ async function start(){
           failures=0;signal('resume');
         }else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status))reconnect(id);
       });
-  }catch(e){if([401,403].includes(e.status))stop();else reconnect(id);}
+  }catch(e){if(id===epoch){if([401,403].includes(e.status))stop();else reconnect(id);}}
+  finally{if(id===epoch)starting=false;}
 }
 window.addEventListener('pagehide',stop);
 window.addEventListener('pageshow',e=>{if(e.persisted)void start();});

@@ -312,7 +312,8 @@ class ClustersScreen extends StatefulWidget {
   State<ClustersScreen> createState() => _ClustersScreenState();
 }
 
-class _ClustersScreenState extends State<ClustersScreen> {
+class _ClustersScreenState extends State<ClustersScreen>
+    with LiveScreen<ClustersScreen> {
   List<Map<String, dynamic>>? _items;
   String? _error;
   String _query = '', _health = '';
@@ -320,10 +321,13 @@ class _ClustersScreenState extends State<ClustersScreen> {
   @override
   void initState() {
     super.initState();
+    watchChanges(widget.api, {'reports', 'clusters'}, () {
+      _load(background: true);
+    });
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool background = false}) async {
     final generation = ++_generation;
     try {
       final result = await widget.api.clusters(query: _query, health: _health);
@@ -337,6 +341,7 @@ class _ClustersScreenState extends State<ClustersScreen> {
       }
     } catch (error) {
       if (mounted && generation == _generation) {
+        if (background && _items != null) return;
         setState(
           () => _error = error is ApiException
               ? error.message

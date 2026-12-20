@@ -156,6 +156,23 @@ test('signed-in PHP dashboard and secure session survive a separate HTTP request
   const {res,text}=await b.request('/dashboard.php');assert.equal(res.status,200);assert.match(text,/<h1[^>]*>Dashboard/);assert.match(text,/Report #10/);assert.match(text,/2 unread/);
   const token=await b.request('/cloud-session.php',{action:'token'});assert.equal(token.data.access_token,'user-guardian');
 });
+test('dashboard live sections require a session and match the PHP view without re-reading the bell',async()=>{
+  const headers={'X-MG-Dashboard':'sections'};
+  const guest=await browser();
+  assert.match((await guest.request('/dashboard.php',null,{headers})).res.headers.get('location'),/login\.php/);
+  for(const role of ['guardian','expert','admin']){
+    const {b}=await login(role);
+    const full=await b.request('/dashboard.php'),start=calls.length;
+    const {res,text}=await b.request('/dashboard.php',null,{headers});
+    assert.equal(res.status,200);
+    assert.equal(res.headers.get('x-mg-viewer'),String(users[role].id));
+    assert.match(res.headers.get('cache-control'),/no-store/);
+    assert.ok(full.text.includes(text));
+    assert.match(text,/latest-heading/);
+    assert.doesNotMatch(text,/data-notification-bell|<script/);
+    assert.ok(!calls.slice(start).some(c=>c.endpoint==='notifications.php'));
+  }
+});
 test('every signed-in role loads the live notification bell on the dashboard',async()=>{
   for(const role of ['guardian','expert','admin']){
     const {b}=await login(role),{res,text}=await b.request('/dashboard.php');assert.equal(res.status,200);

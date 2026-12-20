@@ -307,7 +307,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               active: _index == 1,
             ),
             if (_index == 2 || _mapVisited)
-              ReportMapScreen(api: widget.api)
+              ReportMapScreen(api: widget.api, active: _index == 2)
             else
               const SizedBox.shrink(),
             AnalyticsScreen(api: widget.api, active: _index == 3),

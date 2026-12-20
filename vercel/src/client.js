@@ -24,9 +24,14 @@ let watched,latest,readGeneration=0;
 export function watchRead(paths) {watched=new Set(paths);}
 export async function revalidatePage(ready,render) {
   const prev=latest;
-  if(!prev || !ready() || pendingReads.has(prev.key))return;
+  if(!prev || !ready())return;
+  if(pendingReads.has(prev.key)){
+    await pendingReads.get(prev.key);
+    return revalidatePage(ready,render);
+  }
   const data=await performApi(prev.path,prev.options);
-  if(latest!==prev||pendingReads.size||!ready()||JSON.stringify(data)===prev.value)return;
+  if(latest!==prev||JSON.stringify(data)===prev.value)return;
+  if(!ready())return false;
   // The renderer requests this exact query synchronously before its first await.
   const result=Promise.resolve(data);
   pendingReads.set(prev.key,result);

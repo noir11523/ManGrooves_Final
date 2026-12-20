@@ -29,6 +29,7 @@ class SupabaseApiClient extends ApiClient {
   }
 
   final String projectUrl, publishableKey;
+  bool get hasPublicKey => _isPublicKey(publishableKey);
   Future<String> liveToken() => _session.token();
   final http.Client _client;
   late final SupabaseSession _session;

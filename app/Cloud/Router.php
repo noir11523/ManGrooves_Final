@@ -65,6 +65,15 @@ final class CloudRouter
         if ($page === 'reports' && isset($_GET['id'])) redirect('report-detail.php?id=' . (int) $_GET['id']);
         if ($page === 'dashboard') {
             $data = CloudClient::api('dashboard.php');
+            // Reuse the authenticated PHP template without reloading the shell or its notification count.
+            if (($_SERVER['HTTP_X_MG_DASHBOARD'] ?? '') === 'sections') {
+                $stats = $data['stats'];
+                $latestReports = $data['latest_reports'];
+                $reminders = $data['reminders'];
+                header('X-MG-Viewer: ' . (int) $user['id']);
+                require APP_ROOT . '/app/Views/dashboard.php';
+                return;
+            }
             render('dashboard', ['pageTitle' => $title, 'user' => $user, 'stats' => $data['stats'], 'latestReports' => $data['latest_reports'], 'reminders' => $data['reminders']]);
             return;
         }

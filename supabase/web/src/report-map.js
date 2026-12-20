@@ -37,24 +37,43 @@ export function reportMapPage(node, query = {}) {
     drawList();
     $('#map-empty').textContent=loading?'':!rows.length?'No reports match these filters.':missing?`${missing} ${missing===1?'report has':'reports have'} no map location.`:'';
   };
-  async function load() {
-    const version=++generation, filters={q:$('[name=q]').value.trim(),status:$('[name=status]').value,health:$('[name=health]').value};
-    rows=[];listLimit=20;$('#map-report-error').hidden=true;draw(true);
+  let filters,loading=false,queued=false;
+  async function load(background=false) {
+    const version=++generation, next=[];
+    loading=true;
+    if(!background){
+      filters={q:$('[name=q]').value.trim(),status:$('[name=status]').value,health:$('[name=health]').value};
+      rows=next;listLimit=20;$('#map-report-error').hidden=true;draw(true);
+    }
     const seen=new Set();
     try {
       let page=1,pages=1;
       do {
         const data=await api('reports.php',{query:{...filters,page}});
         if(!alive()||version!==generation)return;
-        for(const item of data.items??[])if(!seen.has(item.id)){seen.add(item.id);rows.push(item);}
-        pages=Math.max(1,Number(data.pages)||1);page++;draw(page<=pages);
+        for(const item of data.items??[])if(!seen.has(item.id)){seen.add(item.id);next.push(item);}
+        pages=Math.max(1,Number(data.pages)||1);page++;
+        if(!background)draw(page<=pages);
       } while(page<=pages);
-      if(following)fit();
+      if(background){
+        const failed=!$('#map-report-error').hidden;
+        $('#map-report-error').hidden=true;
+        if(!failed&&JSON.stringify(rows)===JSON.stringify(next))return;
+        const selected=rows.filter(mapPoint)[markers.findIndex(m=>m.isPopupOpen())]?.id;
+        rows=next;draw(false);
+        if(selected!=null)markers[rows.filter(mapPoint).findIndex(r=>r.id===selected)]?.openPopup();
+      }else if(following)fit();
     } catch(error) {
       if(!alive()||version!==generation)return;
+      if(background)return;
       draw(false);$('#map-report-error span').textContent=`Could not load ${rows.length?'all ':''}reports. ${friendly(error)}`;
       $('#map-report-error').hidden=false;
       $('#map-empty').textContent=rows.length?'The map shows only the reports loaded so far.':'';
+    } finally {
+      if(version===generation){
+        loading=false;
+        if(queued&&alive()){queued=false;void load(true);}
+      }
     }
   }
   const changeFilters=()=>{
@@ -72,8 +91,13 @@ export function reportMapPage(node, query = {}) {
   $('#reset-map-filters').onclick=()=>{for(const key of ['q','status','health'])$(`[name=${key}]`).value='';following=true;changeFilters();};
   $('#more-map-reports').onclick=()=>{listLimit+=20;drawList();};
   $('#map-report-list').onclick=event=>{const button=event.target.closest('[data-pin]');if(!button)return;const index=rows.filter(mapPoint).findIndex(r=>String(r.id)===button.dataset.pin);if(index<0)return;following=false;move(()=>canvas.setView(markers[index].getLatLng(),17));markers[index].openPopup();$('#report-map').scrollIntoView({block:'center',behavior:'smooth'});};
-  $('#map-report-error button').onclick=load;
+  $('#map-report-error button').onclick=()=>load();
   $('#map-tile-error button').onclick=()=>{$('#map-tile-error').hidden=true;canvas.eachLayer(layer=>layer.redraw?.());};
+  const refresh=({detail})=>{
+    if(!detail.some(s=>['resume','reports','clusters'].includes(s))||!alive())return;
+    if(loading)queued=true;else void load(true);
+  };
+  document.addEventListener('mg:invalidate',refresh);
   load();
-  return ()=>{disposed=true;generation++;canvas.remove();};
+  return ()=>{disposed=true;generation++;document.removeEventListener('mg:invalidate',refresh);canvas.remove();};
 }
