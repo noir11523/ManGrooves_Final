@@ -9,7 +9,12 @@ export const traitCategories = {
   bark_texture: {name:'Hitsura sa Panit sa Punoan (Bark Texture)',question_text:'What does the bark look like?'},
 };
 export async function traitCatalog(service, supplied = {}) {
-  const [species, saved, criteria, layout] = await Promise.all([supplied.species ?? service.rows('species').then(rows=>rows.filter(s=>!s.deleted_at)), service.get('meta','trait_catalog'), supplied.criteria ?? service.criteria(), service.get('meta','observation_layout')]);
+  const [species, saved, criteria, layout] = await Promise.all([
+    supplied.species ?? service.rows('species').then(rows => rows.filter(row => !row.deleted_at)),
+    Object.hasOwn(supplied, 'saved') ? supplied.saved : service.get('meta', 'trait_catalog'),
+    supplied.criteria ?? service.criteria(),
+    service.get('meta', 'observation_layout'),
+  ]);
   const categories={...traitCategories,...layout?.traits};
   const allTraits=[...traitKeys,...Object.keys(categories).filter(customTrait)];
   const choices = Object.fromEntries(allTraits.map(key => [key, (saved?.[key] ?? [...new Set(species.map(s=>s[key]).filter(Boolean))].sort().map(value=>({value,label:value}))).filter(c=>!c.deleted_at)]));

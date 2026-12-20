@@ -7,7 +7,17 @@
 <template data-mg-view="decision"><p><strong><!--mg:action--> · <!--mg:reviewer--></strong><br><!--mg:before--> → <!--mg:after--><br><small><!--mg:date--></small><!--mg:note--></p></template>
 <template data-mg-view="activity"><section class="card" style="margin-top:20px"><h2>Review activity</h2><!--mg:reviews--></section></template>
 <?php endif; ?>
-<template data-mg-view="report"><!--mg:heading--><div class="actions"><!--mg:status--><!--mg:condition--><!--mg:legacy--></div><div class="row" style="margin-top:20px"><section class="card"><img id="report-photo" class="preview-photo" alt="Field photo"><figcaption>Site overview</figcaption><!--mg:closeup--><p><!--mg:remarks--></p></section><section class="card"><dl class="summary"><!--mg:summary--><dt>Species name</dt><dd><!--mg:species--></dd></dl><!--mg:timeline--></section></div>
+<template data-mg-view="report"><!--mg:heading--><div class="actions"><!--mg:status--><!--mg:condition--><!--mg:legacy--></div><div class="row report-overview">
+    <section class="card report-evidence">
+        <div class="report-evidence-heading"><h2>Evidence photos</h2><small class="muted">Select a photo to enlarge.</small></div>
+        <div class="report-evidence-grid">
+            <figure><img id="report-photo" class="preview-photo" alt="Site overview"><figcaption>Site overview</figcaption></figure>
+            <!--mg:closeup-->
+        </div>
+        <!--mg:remarks-->
+    </section>
+    <section class="card"><dl class="summary"><!--mg:summary--><dt>Species name</dt><dd><!--mg:species--></dd></dl><!--mg:timeline--></section>
+</div>
     <section class="card report-checklist" style="margin-top:20px"><h2>Observations</h2><!--mg:score--><div class="answer-grid"><!--mg:observations--></div></section>
     <!--mg:feedback-->
     <!--mg:controls-->

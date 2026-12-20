@@ -89,8 +89,8 @@ export class Service extends Store {
       tx.set(ref,{last_number:last});
     });
   }
-  async reportViews(user, rows) {
-    const [catalog,traitNames]=await Promise.all([this.rows('species'),this.get('meta','trait_catalog')]);
+  async reportViews(user, rows, referenceData) {
+    const [catalog,traitNames]=referenceData ?? await Promise.all([this.rows('species'),this.get('meta','trait_catalog')]);
     rows=rows.map(r=>{const s=catalog.find(s=>s.id===(r.final_species_id??r.suggested_species_id))??catalog.find(s=>s.scientific_name===(r.final_species_name??r.suggested_species_name));const display=Object.fromEntries(['root_type','leaf_shape','bark_texture'].map(key=>['display_'+key,traitNames?.[key]?.find(c=>c.value===r[key])?.label??r[key]]));return {...r,...display,...(s?{species_local_name:s.local_name,species_common_name:s.common_name}:{})};});
     if(user.role==='guardian') return rows;
     return rows.map(r=>({...r,display_report_number:r.staff_report_number??r.id}));
@@ -138,7 +138,16 @@ export class Service extends Store {
     if(user.role!=='guardian') await this.ensureStaffNumbers();
     let report = await this.get('reports', id);
     if (!report || (user.role === 'guardian' && report.user_id !== user.id)) throw new AppError('Report not found.', 404);
-    [report]=await this.reportViews(user,[report]);
+    const [speciesCatalog, traitNames, definitions, historyRows, verification] = await Promise.all([
+      this.rows('species'),
+      this.get('meta', 'trait_catalog'),
+      this.criteria(),
+      this.rows('reports', [['user_id', '==', report.user_id]]),
+      this.rows('verification_logs', [['report_id', '==', id]]),
+    ]);
+    const referenceData = [speciesCatalog, traitNames];
+    [report] = await this.reportViews(user, [report], referenceData);
+    const history = await this.reportViews(user, historyRows, referenceData);
     const {photo_path, closeup_photo_path, extra_photo_paths, photo_sha256, photo_hashes, submission_digest, submission_token, uid, ...visible} = report;
     const groups = new Map();
     for (const o of report.observation_snapshots ?? []) {
@@ -147,23 +156,30 @@ export class Service extends Store {
     }
     delete visible.observation_snapshots;
     const speciesId=report.final_species_id??report.suggested_species_id;
-    const species=speciesId?await this.get('species',speciesId):null;
+    const catalogSpecies = speciesId => speciesId
+      ? speciesCatalog.find(entry => String(entry.id) === String(speciesId))
+      : null;
+    const species = catalogSpecies(speciesId);
     // Reconstruct the total from the original answers, never today's edited checklist.
     // Preserve recorded suggestions and expert decisions on historical reports.
     const score = conditionSummary(report.observation_snapshots ?? []);
     // Stored suggestion and total remain the record of the submitted assessment.
     score.score = Object.hasOwn(report,'health_score') ? report.health_score : score.score;
     score.condition = report.suggested_health ?? score.condition;
-    const definitions=await this.criteria(), catalog=await traitCatalog(this,{criteria:definitions});
+    const catalog = await traitCatalog(this, {
+      criteria: definitions,
+      species: speciesCatalog.filter(entry => !entry.deleted_at),
+      saved: traitNames,
+    });
     const ordered=orderedObservations(report,catalog,definitions);
-    const suggestedSpecies = report.suggested_species_id ? await this.get('species',report.suggested_species_id) : null;
+    const suggestedSpecies = catalogSpecies(report.suggested_species_id);
     return {...visible, health_score:score.score, health_max_score:score.max_score, condition_score_summary:score,
       can_confirm_suggestions:canConfirmSuggestions(report,suggestedSpecies?[suggestedSpecies]:[]),
       expert_feedback:reviewFeedback(report)||null, follow_up_note:null, species_local_name:species?.local_name??report.species_local_name, species_common_name:species?.common_name??report.species_common_name,
       can_follow_up:report.user_id===user.id && followUpAvailable(report), follow_up_state:followUpState(report),
-      observation_history:observationHistory(report,await this.reportViews(user,await this.rows('reports',[['user_id','==',report.user_id]]))),
+      observation_history:observationHistory(report,history),
       extra_photo_urls:(extra_photo_paths??[]).map((_,index)=>`photo.php?id=${id}&view=extra&index=${index}`), closeup_photo_url:closeup_photo_path ? `photo.php?id=${id}&view=closeup` : null, report_code:reportLabel(report), needs_attention:verifiedNeedsAttention(report)?1:0, observations: [...groups.values()], ordered_observations:ordered, photo_url: photo_path ? `photo.php?id=${id}` : null,
-      verification_history: (await this.rows('verification_logs', [['report_id', '==', id]])).sort((a, b) => a.created_at.localeCompare(b.created_at))};
+      verification_history: verification.sort((a, b) => a.created_at.localeCompare(b.created_at))};
   }
   async profile(user, input) {
     if (input) {

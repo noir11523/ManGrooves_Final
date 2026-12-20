@@ -106,8 +106,10 @@ async function reportPage(node, id, reviewMode = false) {
     status: pill(reportStatus(r)),
     condition: pill(r.final_health ?? r.suggested_health),
     legacy: r.status === 'verified' && r.expert_id == null ? '<small>Legacy verification</small>' : '',
-    closeup: r.closeup_photo_url?'<img id="report-closeup" class="preview-photo" alt="Close-up"><figcaption>Close-up</figcaption>':'',
-    remarks: esc(r.guardian_remarks ?? ''),
+    closeup: r.closeup_photo_url
+      ? '<figure><img id="report-closeup" class="preview-photo" alt="Close-up"><figcaption>Close-up</figcaption></figure>'
+      : '',
+    remarks: r.guardian_remarks ? `<p class="report-remarks">${esc(r.guardian_remarks)}</p>` : '',
     summary: Object.entries(rows).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v ?? '—')}</dd>`).join(''),
     species: speciesNames(r),
     timeline: r.cluster_id ? `<p><a href="#cluster/${r.cluster_id}">Mangrove timeline</a></p>` : '',
@@ -132,9 +134,20 @@ async function reportPage(node, id, reviewMode = false) {
       })).join('') : '<p>No reviews yet.</p>'
     }) : ''
   }));
-  back(); $('#report-photo').closest('.row').classList.add('report-overview'); if (r.photo_url) privatePhoto($('#report-photo'), r.photo_url);if(r.closeup_photo_url)privatePhoto($('#report-closeup'),r.closeup_photo_url);
+  back();
+  if (r.photo_url) privatePhoto($('#report-photo'), r.photo_url);
+  if (r.closeup_photo_url) privatePhoto($('#report-closeup'),r.closeup_photo_url);
+  const evidenceGrid = node.querySelector('.report-evidence-grid');
   for (const [index,path] of (r.extra_photo_urls??[]).entries()) {
-    const img=document.createElement('img');img.className='preview-photo';img.alt=`Additional photo ${index+1}`;$('#report-photo').parentElement.append(img);privatePhoto(img,path);
+    const figure = document.createElement('figure');
+    const img = document.createElement('img');
+    img.className = 'preview-photo';
+    img.alt = `Additional photo ${index + 1}`;
+    const caption = document.createElement('figcaption');
+    caption.textContent = img.alt;
+    figure.append(img, caption);
+    evidenceGrid.append(figure);
+    privatePhoto(img, path);
   }
   for(const img of node.querySelectorAll('.report-overview .preview-photo'))bindPhotoPreview(img,'Enlarge '+img.alt);
   if(r.needs_follow_up || r.follow_up_state) node.insertAdjacentHTML('beforeend',view('followup', {

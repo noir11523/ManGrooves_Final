@@ -144,3 +144,77 @@ html[data-theme="dark"] .trait-editor-group > summary::after{color:#bce4b7}
 .evidence-viewer .viewer-frame img {width:100%;height:100%;max-height:none;margin:0;object-fit:contain;pointer-events:none;position:absolute;inset:0}
 .viewer-status {position:absolute;inset:45% 0 auto;text-align:center;color:white;background:#111}
 .evidence-viewer h2 {font-size:1.1rem;text-align:center;margin:0;overflow-wrap:anywhere}
+
+/* Use a shared spacing scale for operational pages. Map and chart sizes stay independent. */
+.workspace .page-head,
+#cloud-content .page-head {
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.report-results,
+.analytics-filter-panel,
+.summary-card {
+  margin-bottom: 14px;
+}
+.filters.list-filters,
+.filters.analytics-filters {
+  gap: 8px 12px;
+  padding: 12px;
+}
+.analytics-filter-panel > summary { padding: 12px 14px; }
+.report-results { margin-top: 12px; }
+.admin-table :is(th,td),
+.report-table :is(th,td),
+.audit-log-table :is(th,td) { padding-block: 9px; }
+.profile-layout .card,
+.application-card,
+.badge-card,
+.timeline-charts > .card { padding: 16px; }
+.profile-layout .field { margin-bottom: 12px; }
+.badge-card,
+.badge-gallery,
+.timeline-charts { gap: 12px; }
+.analytics-charts .chart canvas,
+.timeline-charts .chart canvas { max-inline-size: 100%; }
+
+.row.report-overview {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  margin-block: 12px;
+  gap: 12px;
+}
+.report-overview > .card { padding: 14px; }
+.report-evidence-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+}
+.report-evidence-heading h2 { font-size: 1.05rem; margin: 0; }
+.report-evidence-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.report-evidence-grid figure { min-width: 0; margin: 0; }
+.report-evidence-grid figcaption { margin-top: 4px; }
+.report-evidence-grid figure:only-child { grid-column: 1 / -1; }
+.report-overview .report-evidence-grid .preview-photo {
+  display: block;
+  height: clamp(108px, 19vw, 200px);
+}
+.report-evidence-grid .zoomable-photo:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.report-remarks { margin: 10px 0 0; overflow-wrap: anywhere; }
+.report-overview .summary {
+  grid-template-columns: minmax(94px, 30%) minmax(0, 1fr);
+  gap: 6px 10px;
+}
+.report-overview .summary dd { margin: 0; }
+.report-overview .summary + p { margin: 8px 0 0; }
+.answer-grid { gap: 10px; }
+@media (max-width: 1024px) {
+  .row.report-overview { grid-template-columns: minmax(0, 1fr); }
+}
